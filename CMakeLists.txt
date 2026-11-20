@@ -53,8 +53,8 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(GLOBAL PROPERTY AUTOGEN_TARGETS_FOLDER "autogen")
 set_property(GLOBAL PROPERTY PREDEFINED_TARGETS_FOLDER "CMakePredefinedTargets")
 
-option(ENABLE_ITOM_EXTERNAL "Enable the the itom external dependencies." OFF)
-option(BUILD_ITOM_EXTERNAL "Build with the itom external dependencies." OFF)
+option(ENABLE_ITOM_EXTERNAL "Enable the the itom external dependencies." ON)
+option(BUILD_ITOM_EXTERNAL "Build with the itom external dependencies." ON)
 
 
 list(APPEND CMAKE_MODULE_PATH
@@ -77,19 +77,19 @@ if(ENABLE_ITOM_EXTERNAL)
     endif(BUILD_ITOM_EXTERNAL)
 endif(ENABLE_ITOM_EXTERNAL)
 
-option(BUILD_ITOM_CORE "Build the itom core library and executables." ON)
+option(BUILD_ITOM_CORE "Build the itom core library and executables." OFF)
 if(BUILD_ITOM_CORE )
     set(CMAKE_FOLDER "itom")
     add_subdirectory(itom)
 endif(BUILD_ITOM_CORE )
 
-option(BUILD_ITOM_DESIGNERPLUGINS "Build the itom Designerplugins." ON)
+option(BUILD_ITOM_DESIGNERPLUGINS "Build the itom Designerplugins." OFF)
 if(BUILD_ITOM_DESIGNERPLUGINS )
     set(CMAKE_FOLDER "designerPlugins")
     add_subdirectory(designerplugins)
 endif(BUILD_ITOM_DESIGNERPLUGINS)
 
-option(BUILD_ITOM_PLUGINS "Build the itom plugins." ON)
+option(BUILD_ITOM_PLUGINS "Build the itom plugins." OFF)
 if(BUILD_ITOM_PLUGINS )
     set(CMAKE_FOLDER "plugins")
     add_subdirectory(plugins)
