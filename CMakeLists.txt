@@ -68,7 +68,17 @@ list(APPEND CMAKE_MODULE_PATH
 
 if(ENABLE_ITOM_EXTERNAL)
     if(BUILD_ITOM_EXTERNAL)
-        include(external_setup)
+        # The generated projects of the externals are placed in
+        # <build>/external/projects instead of the top level build directory.
+        # (In Visual Studio, ExternalProject places them in the solution folder
+        # ExternalProjectTargets/<name> itself.)
+        add_subdirectory(external ${CMAKE_BINARY_DIR}/external/projects)
+        if(EXTERNAL_QT_FOUND)
+            # Qt was found inside the external subdirectory; find it in this scope as
+            # well (sets Qt6_VERSION_*, required by qt_standard_project_setup()).
+            find_package(Qt6 COMPONENTS Core REQUIRED)
+            qt_standard_project_setup()
+        endif()
         if(NOT EXTERNAL_FLAG_BUILD_COMPLETE)
             return()
         endif(NOT EXTERNAL_FLAG_BUILD_COMPLETE)
