@@ -14,7 +14,7 @@ lives in git **submodules**:
 | `itom`             | Core: `DataObject`, `PointCloud`, `shape`, `common`, `commonQt`, `AddInManager`, `Qitom` (GUI + Python bindings), `itomWidgets`, `QPropertyEditor`, docs, unittests |
 | `plugins`          | Hardware and algorithm plugins (`DummyGrabber`, `DummyMotor`, `BasicFilters`, ...) |
 | `designerplugins`  | Qt Designer widgets / plot plugins (`itom1DQwtPlot`, `itom2DQwtPlot`, ...) |
-| `external`         | Optional pre-built third party dependencies (opt-in via `ENABLE_ITOM_EXTERNAL`) |
+| `external`         | CMake superbuild of the third party dependencies (Qt, OpenCV, VTK, PCL, Boost, ...), built from source (`ENABLE_ITOM_EXTERNAL`, `BUILD_ITOM_EXTERNAL`) |
 
 Each submodule is an **independent git repository**. A change that belongs to a
 submodule must be committed *inside* that submodule; the superproject only records the
@@ -41,18 +41,30 @@ Relevant top-level options (see `CMakeLists.txt`):
 
 | Option                        | Default | Meaning                          |
 | ----------------------------- | ------- | -------------------------------- |
-| `BUILD_ITOM_CORE`             | ON      | core library + `qitom` executable |
-| `BUILD_ITOM_DESIGNERPLUGINS`  | ON      | designer/plot plugins            |
-| `BUILD_ITOM_PLUGINS`          | ON      | hardware/algorithm plugins       |
+| `ENABLE_ITOM_EXTERNAL`        | ON      | use the `external` submodule     |
+| `BUILD_ITOM_EXTERNAL`         | ON      | build missing externals          |
+| `BUILD_ITOM_CORE`             | OFF     | core library + `qitom` executable |
+| `BUILD_ITOM_DESIGNERPLUGINS`  | OFF     | designer/plot plugins            |
+| `BUILD_ITOM_PLUGINS`          | OFF     | hardware/algorithm plugins       |
 | `BUILD_ITOM_PRIVATEPLUGINS`   | OFF     | optional private plugin tree     |
-| `ENABLE_ITOM_EXTERNAL`        | OFF     | use the `external` submodule     |
+
+By default, only the external dependencies are built. To build itom, enable the parts
+you need. The Qt version is no option: every itom release is built with exactly one Qt
+version (this release: Qt6, see section 7).
 
 Configure/build (adapt generator and paths):
 
 ```powershell
+# 1. external dependencies (default)
 cmake -S D:\itom2026\sources\itomProject -B D:\itom2026\build\itomProject
+cmake --build D:\itom2026\build\itomProject --config Release --parallel 1
+# 2. itom, plugins, designer plugins
+cmake -S D:\itom2026\sources\itomProject -B D:\itom2026\build\itomProject `
+      -DBUILD_ITOM_CORE=ON -DBUILD_ITOM_PLUGINS=ON -DBUILD_ITOM_DESIGNERPLUGINS=ON
 cmake --build D:\itom2026\build\itomProject --config Debug
 ```
+
+See `external/README.md` for the requirements of the external build.
 
 Rules for agents:
 
@@ -128,7 +140,9 @@ itom or its plugins are using different 3rd party libraries. If a library from t
 is used, make sure that the code is compatible to the indicated version range:
 
 * CMake, 3.12 - 4.4, if possible even newer versions
-* Qt, 5.11 - 6.11, Qt6 is preferred
+* Qt, Qt6 only: every itom release is built with exactly one Qt version. This release
+  uses Qt 6 (6.12, built by `external`); `BUILD_QTVERSION` is fixed to `Qt6` and is no
+  CMake option. Existing Qt5 code paths may remain, but new code only needs to support Qt6.
 * OpenCV, version 3.0 or higher (up to 5.x)
 * Python, version 3.6 or higher (3.11 or higher preferred)
 * Numpy, version 1.x and 2.x
@@ -137,6 +151,6 @@ is used, make sure that the code is compatible to the indicated version range:
 It is allowed to use compiler pre-processors to exclude features if a specific, supported, version of the
 3rd party library does not support this feature.
 
-For Qt5, the minimum C++ compiler is C++11. For Qt6, the minimum C++ compiler is C++17.
+The C++ standard is C++17 (required by Qt6).
 
 
