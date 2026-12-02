@@ -14,7 +14,7 @@ lives in git **submodules**:
 | `itom`             | Core: `DataObject`, `PointCloud`, `shape`, `common`, `commonQt`, `AddInManager`, `Qitom` (GUI + Python bindings), `itomWidgets`, `QPropertyEditor`, docs, unittests |
 | `plugins`          | Hardware and algorithm plugins (`DummyGrabber`, `DummyMotor`, `BasicFilters`, ...) |
 | `designerplugins`  | Qt Designer widgets / plot plugins (`itom1DQwtPlot`, `itom2DQwtPlot`, ...) |
-| `external`         | CMake superbuild of the third party dependencies (Qt, OpenCV, VTK, PCL, Boost, ...), built from source (`ENABLE_ITOM_EXTERNAL`, `BUILD_ITOM_EXTERNAL`) |
+| `external`         | CMake superbuild of the third party dependencies (Qt, OpenCV, VTK, PCL, Boost, Qt Advanced Docking System, ...), built from source (`ENABLE_ITOM_EXTERNAL`, `BUILD_ITOM_EXTERNAL`) |
 
 Each submodule is an **independent git repository**. A change that belongs to a
 submodule must be committed *inside* that submodule; the superproject only records the
@@ -144,6 +144,9 @@ is used, make sure that the code is compatible to the indicated version range:
   uses Qt 6 (6.12, built by `external`); `BUILD_QTVERSION` is fixed to `Qt6` and is no
   CMake option. Existing Qt5 code paths may remain, but new code only needs to support Qt6.
 * OpenCV, version 3.0 or higher (up to 5.x)
+* Qt Advanced Docking System (ADS), version 5.1 or higher of the major version 5 (docking system of
+  the itom main window, mandatory; built by `external` as `qtads-host`). ADS classes are only used in
+  `itom/Qitom/widgets/adsDockHost.h/.cpp`.
 * Python, version 3.6 or higher (3.11 or higher preferred)
 * Numpy, version 1.x and 2.x
 * PointCloudLibrary, 1.5 - 1.15
