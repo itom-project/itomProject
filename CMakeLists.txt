@@ -34,11 +34,13 @@ project(itomproject VERSION ${GIT_VERSION})
 
 message(
     STATUS "------------------- Version = ${itomproject_VERSION} -----------------------\n")
-if(BUILD_QTVERSION STREQUAL "Qt6")
-    set(CMAKE_CXX_STANDARD 17)
-elseif(BUILD_QTVERSION STREQUAL "Qt5")
-    set(CMAKE_CXX_STANDARD 11)
-endif(BUILD_QTVERSION STREQUAL "Qt6")
+# Every itom release is built with exactly one Qt version; this release uses Qt6
+# (C++17). BUILD_QTVERSION is no user option, but a fixed variable evaluated by the
+# CMake scripts of itom, plugins and designer plugins. A value from an older CMake
+# cache is removed.
+unset(BUILD_QTVERSION CACHE)
+set(BUILD_QTVERSION "Qt6")
+set(CMAKE_CXX_STANDARD 17)
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
