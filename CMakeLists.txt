@@ -55,8 +55,8 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(GLOBAL PROPERTY AUTOGEN_TARGETS_FOLDER "autogen")
 set_property(GLOBAL PROPERTY PREDEFINED_TARGETS_FOLDER "CMakePredefinedTargets")
 
-option(ENABLE_ITOM_EXTERNAL "Enable the the itom external dependencies." OFF)
-option(BUILD_ITOM_EXTERNAL "Build with the itom external dependencies." OFF)
+option(ENABLE_ITOM_EXTERNAL "Enable the the itom external dependencies." ON)
+option(BUILD_ITOM_EXTERNAL "Build with the itom external dependencies." ON)
 
 
 list(APPEND CMAKE_MODULE_PATH
@@ -73,6 +73,16 @@ if(ENABLE_ITOM_EXTERNAL)
         # (In Visual Studio, ExternalProject places them in the solution folder
         # ExternalProjectTargets/<name> itself.)
         add_subdirectory(external ${CMAKE_BINARY_DIR}/external/projects)
+    endif(BUILD_ITOM_EXTERNAL)
+
+    # Find the externals (built by the superbuild or downloaded) only in their install
+    # directories itomProject/3rdParty/<platform>/<name>-<version> (see
+    # EXTERNAL_INSTALL_ROOT, EXTERNAL_FIND_ONLY_INSTALLED). This scope is inherited by
+    # itom, plugins and designer plugins; external_check_installed_usage() at the end of
+    # this file verifies the result.
+    include(external_use_installed)
+
+    if(BUILD_ITOM_EXTERNAL)
         if(EXTERNAL_QT_FOUND)
             # Qt was found inside the external subdirectory; find it in this scope as
             # well (sets Qt6_VERSION_*, required by qt_standard_project_setup()).
@@ -83,7 +93,6 @@ if(ENABLE_ITOM_EXTERNAL)
             return()
         endif(NOT EXTERNAL_FLAG_BUILD_COMPLETE)
     else(BUILD_ITOM_EXTERNAL)
-        include(external_versions)
         include(external_components)
         include(external_find_packages)
     endif(BUILD_ITOM_EXTERNAL)
@@ -95,13 +104,13 @@ if(BUILD_ITOM_CORE )
     add_subdirectory(itom)
 endif(BUILD_ITOM_CORE )
 
-option(BUILD_ITOM_DESIGNERPLUGINS "Build the itom Designerplugins." ON)
+option(BUILD_ITOM_DESIGNERPLUGINS "Build the itom Designerplugins." OFF)
 if(BUILD_ITOM_DESIGNERPLUGINS )
     set(CMAKE_FOLDER "designerPlugins")
     add_subdirectory(designerplugins)
 endif(BUILD_ITOM_DESIGNERPLUGINS)
 
-option(BUILD_ITOM_PLUGINS "Build the itom plugins." ON)
+option(BUILD_ITOM_PLUGINS "Build the itom plugins." OFF)
 if(BUILD_ITOM_PLUGINS )
     set(CMAKE_FOLDER "plugins")
     add_subdirectory(plugins)
@@ -138,3 +147,8 @@ function(itom_group_autogen_targets dir)
 endfunction()
 
 itom_group_autogen_targets("${CMAKE_CURRENT_SOURCE_DIR}")
+
+# All packages of the externals must come from their install directories.
+if(ENABLE_ITOM_EXTERNAL)
+    external_check_installed_usage()
+endif()

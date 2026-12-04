@@ -77,6 +77,8 @@ Temporary Items
 build/
 build_release/
 build_debug/
+# installed (built or downloaded) external dependencies, see external/README.md
+/3rdParty/
 *.pbxuser
 !default.pbxuser
 *.mode1v3
