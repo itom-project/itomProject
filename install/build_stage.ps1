@@ -75,7 +75,10 @@ foreach ($exe in 'assistant', 'designer', 'linguist', 'lrelease', 'lupdate', 'ui
 
 # --- Python (without the packages of the development installation; pip is kept, the
 #     setup installs the mandatory packages from the bundled wheels)
-Copy-Tree $python "$stage\python3" @('/XD', "$python\Lib\site-packages", "$python\Doc")
+Copy-Tree $python "$stage\python3" @('/XD', "$python\Lib\site-packages", "$python\Doc", "$python\Scripts")
+# Scripts: only the pip launchers; pip creates the launchers of the installed packages itself
+New-Item -ItemType Directory "$stage\python3\Scripts" -Force | Out-Null
+Copy-Item "$python\Scripts\pip*.exe" "$stage\python3\Scripts" -ErrorAction SilentlyContinue
 Copy-Item "$python\python3*.dll" $stage   # python3.dll and python3XY.dll, loaded by qitom.exe at start
 New-Item -ItemType Directory "$stage\python3\Lib\site-packages" -Force | Out-Null
 Copy-Item "$python\Lib\site-packages\README.txt" "$stage\python3\Lib\site-packages" -ErrorAction SilentlyContinue
