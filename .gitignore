@@ -82,8 +82,7 @@ build.vscode-stray/
 /3rdParty/
 # Windows setup: staged files (install/build_stage.ps1) and the generated setup
 /install/output/
-/install/stage/
-/install/stage_sdk/
+/install/stage*/
 /install/PythonRequirements/*.whl
 *.pbxuser
 !default.pbxuser

@@ -1,6 +1,6 @@
 ; Setup for itom (x64), Qt 6.12, Python 3.13, with PCL support.
-; Packs the folder prepared by build_stage.ps1. Compile with:
-;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" itom_setup.iss
+; Packs the folders prepared by build_stage.ps1 (all paths relative to this file). Compile with:
+;   ISCC.exe itom_setup.iss
 
 #define ExeName "qitom.exe"
 #define Name "itom (x64)"
@@ -10,10 +10,13 @@
 #define Stage "stage"
 #define SdkStage "stage_sdk"
 #define PythonPackages "PythonRequirements"
-#define VcRedist "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Redist\MSVC\14.52.37025\vc_redist.x64.exe"
-; minimum VC++ runtime 14.52.37029 (the compiler version of this build)
-#define VcMinMinor 52
-#define VcMinBld 37029
+; VC++ redistributable copied by build_stage.ps1; its version is the minimum runtime version
+#define VcRedist "stage_redist\vc_redist.x64.exe"
+#define VcMajor
+#define VcMinMinor
+#define VcMinBld
+#define VcRevision
+#expr GetVersionComponents(VcRedist, VcMajor, VcMinMinor, VcMinBld, VcRevision)
 
 [Setup]
 AppId={{1AD9A522-E06D-462F-83F9-2CCB00D7B3E2}-{#Version}
@@ -99,7 +102,7 @@ begin
   if RegQueryDWordValue(HKLM64, Key, 'Major', Major) and
      RegQueryDWordValue(HKLM64, Key, 'Minor', Minor) and
      RegQueryDWordValue(HKLM64, Key, 'Bld', Bld) then
-    Result := (Major < 14) or ((Major = 14) and ((Minor < {#VcMinMinor}) or ((Minor = {#VcMinMinor}) and (Bld < {#VcMinBld}))))
+    Result := (Major < {#VcMajor}) or ((Major = {#VcMajor}) and ((Minor < {#VcMinMinor}) or ((Minor = {#VcMinMinor}) and (Bld < {#VcMinBld}))))
   else
     Result := True;
 end;
