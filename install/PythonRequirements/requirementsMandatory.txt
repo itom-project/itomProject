@@ -1,0 +1,11 @@
+# Python packages that the itom setup installs offline from the wheels in this folder.
+# The wheels are not versioned (see .gitignore). Download them before building the setup,
+# with a Python 3.13 x64 (some wheels, e.g. numpy, black and pytokens, are cp313 / win_amd64):
+#   python -m pip download -r requirementsMandatory.txt -d install\PythonRequirements
+pip
+wheel
+setuptools
+numpy == 2.5.5
+flake8 == 7.5.0
+black == 26.10.1
+jedi == 0.20.1
