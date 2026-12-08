@@ -1,0 +1,186 @@
+name: Installation packages
+
+# Builds itom, the plugins and the designer plugins and creates the installation packages
+# with CPack (install/ItomPackaging.cmake):
+#   - Ubuntu: .deb package, installed with apt and tested with install/tests/package_smoke_test.py
+#   - macOS:  .dmg with itom.app, mounted and tested the same way
+# The Windows setup (NSIS) is built locally, see install/README.md.
+
+on:
+  push:
+    branches:
+      - cmake_packaging
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    name: Ubuntu, .deb
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ccache git dpkg-dev file xvfb xauth \
+            python3-dev python3-numpy libopencv-dev \
+            qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
+            libqt6svg6-dev libqt6opengl6-dev qt6-5compat-dev qt6-webengine-dev \
+            qt6-declarative-dev libgl-dev libglu1-mesa-dev \
+            libusb-1.0-0-dev libhidapi-dev libudev-dev
+
+      - name: Cache the compiler results
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: packages-ubuntu
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_CORE=ON \
+            -DBUILD_ITOM_PLUGINS=ON \
+            -DBUILD_ITOM_DESIGNERPLUGINS=ON \
+            -DBUILD_WITH_PCL=OFF \
+            -DBUILD_WITH_HELPVIEWER=OFF \
+            -DPLUGIN_PclTools=OFF \
+            -DPLUGIN_FireGrabber=OFF \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache
+
+      - name: Build
+        run: cmake --build build --parallel $(nproc)
+
+      - name: Create the package
+        run: |
+          cd build
+          cpack -G DEB
+          ls -l packages
+
+      - name: Install the package
+        run: |
+          sudo apt-get install -y ./build/packages/*.deb
+          ls -l /opt/itom /usr/bin/itom
+
+      - name: Check the libraries of the installation
+        run: |
+          export LD_LIBRARY_PATH=/opt/itom:/opt/itom/lib
+          missing=$(find /opt/itom -type f \( -name 'qitom' -o -name '*.so' -o -name '*.so.*' \) \
+            -exec sh -c 'ldd "$1" | grep "not found" | sed "s|^|$1: |"' _ {} \; || true)
+          if [ -n "$missing" ]; then
+            echo "$missing"
+            exit 1
+          fi
+
+      - name: Smoke test of the installed itom
+        env:
+          ITOM_SMOKE_TEST_RESULT: ${{ github.workspace }}/smoke_test_result.txt
+          ITOM_SMOKE_TEST_EXIT: "1"
+          QT_QPA_PLATFORM: xcb
+        run: |
+          timeout 300 xvfb-run -a itom "run=${GITHUB_WORKSPACE}/install/tests/package_smoke_test.py" || code=$?
+          cat smoke_test_result.txt || true
+          grep -q "RESULT: OK" smoke_test_result.txt
+
+      - name: Uninstall the package
+        run: |
+          sudo apt-get remove -y itom
+          test ! -e /usr/bin/itom
+
+      - name: Upload the package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: itom-ubuntu-deb
+          path: build/packages/*.deb
+          if-no-files-found: ignore
+
+  macos:
+    name: macOS, .dmg
+    runs-on: macos-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install the build dependencies
+        run: |
+          brew update
+          brew install qt opencv numpy ccache libusb hidapi
+          echo "PYTHON3=$(brew --prefix python)/bin/python3" >> "$GITHUB_ENV"
+
+      - name: Cache the compiler results
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: packages-macos
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix opencv)" \
+            -DPython_EXECUTABLE="$PYTHON3" \
+            -DENABLE_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_CORE=ON \
+            -DBUILD_ITOM_PLUGINS=ON \
+            -DBUILD_ITOM_DESIGNERPLUGINS=ON \
+            -DBUILD_WITH_PCL=OFF \
+            -DBUILD_WITH_HELPVIEWER=OFF \
+            -DPLUGIN_PclTools=OFF \
+            -DPLUGIN_FireGrabber=OFF \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache
+
+      - name: Build
+        run: cmake --build build --parallel $(sysctl -n hw.ncpu)
+
+      - name: Create the package
+        run: |
+          cd build
+          cpack -G DragNDrop
+          ls -l packages
+
+      - name: Mount the disk image and copy itom.app
+        run: |
+          hdiutil attach build/packages/*.dmg -mountpoint /Volumes/itom -nobrowse
+          cp -R /Volumes/itom/itom.app "$RUNNER_TEMP/itom.app"
+          hdiutil detach /Volumes/itom
+
+      - name: Smoke test of the installed itom
+        env:
+          ITOM_SMOKE_TEST_RESULT: ${{ github.workspace }}/smoke_test_result.txt
+          ITOM_SMOKE_TEST_EXIT: "1"
+        run: |
+          app="$RUNNER_TEMP/itom.app/Contents/MacOS/itom"
+          ( "$app" "run=${GITHUB_WORKSPACE}/install/tests/package_smoke_test.py" & pid=$!; \
+            for i in $(seq 1 300); do kill -0 $pid 2>/dev/null || break; sleep 1; done; \
+            kill $pid 2>/dev/null || true ) || true
+          cat smoke_test_result.txt || true
+          grep -q "RESULT: OK" smoke_test_result.txt
+
+      - name: Upload the package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: itom-macos-dmg
+          path: build/packages/*.dmg
+          if-no-files-found: ignore

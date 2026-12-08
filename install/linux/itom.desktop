@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=itom
+GenericName=Measurement and automation software
+Comment=Open source software for measurement, automation and evaluation
+Exec=itom %F
+Icon=itom
+Terminal=false
+Categories=Science;Education;Development;
+StartupWMClass=qitom

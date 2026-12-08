@@ -152,3 +152,6 @@ itom_group_autogen_targets("${CMAKE_CURRENT_SOURCE_DIR}")
 if(ENABLE_ITOM_EXTERNAL)
     external_check_installed_usage()
 endif()
+
+# install rules and installation packages (CPack): NSIS setup, .deb, .dmg
+include(install/ItomPackaging.cmake)

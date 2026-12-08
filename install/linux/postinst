@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+ITOM_DIR=/opt/itom
+if [ "$1" = "configure" ]; then
+    ln -sf "${ITOM_DIR}/itom.sh" /usr/bin/itom
+    install -D -m 644 "${ITOM_DIR}/share/itom.desktop" /usr/share/applications/itom.desktop
+    install -D -m 644 "${ITOM_DIR}/share/itom.svg" /usr/share/icons/hicolor/scalable/apps/itom.svg
+    # itom writes the settings of all users to its installation folder
+    mkdir -p "${ITOM_DIR}/itomSettings"
+    chmod 1777 "${ITOM_DIR}/itomSettings"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -q /usr/share/icons/hicolor || true
+    fi
+fi
+exit 0
