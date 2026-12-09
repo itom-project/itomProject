@@ -30,6 +30,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: true
+          # full history with tags: the version of itom is determined by "git describe"
+          fetch-depth: 0
+
+      - name: Fetch the tags of the submodules
+        run: git submodule foreach 'git fetch --tags --force --quiet || true'
 
       - name: Install the build dependencies
         run: |
@@ -120,6 +125,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: true
+          # full history with tags: the version of itom is determined by "git describe"
+          fetch-depth: 0
+
+      - name: Fetch the tags of the submodules
+        run: git submodule foreach 'git fetch --tags --force --quiet || true'
 
       - name: Install the build dependencies
         run: |

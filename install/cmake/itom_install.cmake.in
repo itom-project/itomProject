@@ -249,7 +249,21 @@ elseif(ITOM_PLATFORM STREQUAL "linux")
 
     # libraries outside of the system folders (e.g. externals of itomProject/3rdParty)
     # are bundled in <dest>/lib
-    file(GLOB_RECURSE _bins LIST_DIRECTORIES false "${_dest}/*.so" "${_dest}/*.so.*")
+    # only regular ELF files: file(GET_RUNTIME_DEPENDENCIES) aborts with "unknown error"
+    # for any other file (symlinks are covered by their target)
+    file(GLOB_RECURSE _candidates LIST_DIRECTORIES false "${_dest}/*.so" "${_dest}/*.so.*")
+    set(_bins "")
+    foreach(_f IN LISTS _candidates)
+        if(IS_SYMLINK "${_f}")
+            continue()
+        endif()
+        file(READ "${_f}" _magic LIMIT 4 HEX)
+        if(_magic STREQUAL "7f454c46")
+            list(APPEND _bins "${_f}")
+        else()
+            message(STATUS "itom install: no ELF file, skipped for the dependency check: ${_f}")
+        endif()
+    endforeach()
     file(GET_RUNTIME_DEPENDENCIES
         RESOLVED_DEPENDENCIES_VAR _resolved
         UNRESOLVED_DEPENDENCIES_VAR _unresolved
