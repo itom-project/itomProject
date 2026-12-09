@@ -26,12 +26,16 @@ jobs:
     timeout-minutes: 180
 
     steps:
-      - name: Checkout (with submodules)
+      - name: Checkout
         uses: actions/checkout@v4
         with:
-          submodules: true
           # full history with tags: the version of itom is determined by "git describe"
           fetch-depth: 0
+
+      - name: Checkout the public submodules
+        # not the private submodules ITOM_PrivateMedia and ITOM_PrivateRelease, they are
+        # hosted on github.tik.uni-stuttgart.de and not accessible from GitHub Actions
+        run: git submodule update --init itom plugins designerplugins external
 
       - name: Fetch the tags of the submodules
         run: git submodule foreach 'git fetch --tags --force --quiet || true'
@@ -121,12 +125,16 @@ jobs:
     timeout-minutes: 180
 
     steps:
-      - name: Checkout (with submodules)
+      - name: Checkout
         uses: actions/checkout@v4
         with:
-          submodules: true
           # full history with tags: the version of itom is determined by "git describe"
           fetch-depth: 0
+
+      - name: Checkout the public submodules
+        # not the private submodules ITOM_PrivateMedia and ITOM_PrivateRelease, they are
+        # hosted on github.tik.uni-stuttgart.de and not accessible from GitHub Actions
+        run: git submodule update --init itom plugins designerplugins external
 
       - name: Fetch the tags of the submodules
         run: git submodule foreach 'git fetch --tags --force --quiet || true'
