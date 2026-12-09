@@ -28,6 +28,12 @@ if(DEFINED ENV{DESTDIR} AND NOT "$ENV{DESTDIR}" STREQUAL "")
 else()
     set(_dest "${CMAKE_INSTALL_PREFIX}")
 endif()
+# _dest is the real destination (also used to read the installed files and to run
+# windeployqt/macdeployqt/ldd there). file(INSTALL) itself prepends DESTDIR to absolute
+# destinations (CPack DEB/DragNDrop install with DESTDIR), so DESTDIR is cleared while
+# this script runs and restored at its end.
+set(_itom_old_destdir "$ENV{DESTDIR}")
+set(ENV{DESTDIR} "")
 
 if(CMAKE_INSTALL_CONFIG_NAME MATCHES "^[Dd]ebug$")
     message(WARNING "itom install: only Release builds are packaged; the files of the "
@@ -333,3 +339,5 @@ elseif(ITOM_PLATFORM STREQUAL "macos")
 else()
     message(FATAL_ERROR "itom install: unknown platform '${ITOM_PLATFORM}'")
 endif()
+
+set(ENV{DESTDIR} "${_itom_old_destdir}")
