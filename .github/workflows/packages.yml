@@ -217,6 +217,29 @@ jobs:
           cat smoke_test_result.txt || true
           grep -q "RESULT: OK" smoke_test_result.txt
 
+      - name: Crash report and backtrace of itom
+        if: failure()
+        env:
+          ITOM_SMOKE_TEST_RESULT: ${{ runner.temp }}/smoke_test_result_lldb.txt
+          ITOM_SMOKE_TEST_EXIT: "1"
+        run: |
+          codesign --verify --verbose=2 "$RUNNER_TEMP/itom.app/Contents/MacOS/itom" || true
+          # the crash report of the smoke test (written by ReportCrash with a short delay)
+          sleep 15
+          report=$(ls -t ~/Library/Logs/DiagnosticReports/itom*.ips 2>/dev/null | head -n 1)
+          if [ -n "$report" ]; then
+            echo "--- $report"
+            head -c 60000 "$report"
+          else
+            echo "--- no crash report found"
+          fi
+          # backtrace of all threads with lldb
+          echo "--- lldb"
+          perl -e 'alarm 300; exec @ARGV' lldb --batch \
+            -o "process launch" -k "thread backtrace all" -k "quit 1" \
+            -- "$RUNNER_TEMP/itom.app/Contents/MacOS/itom" \
+            "run=${GITHUB_WORKSPACE}/install/tests/package_smoke_test.py" 2>&1 | tail -n 400 || true
+
       - name: Upload the package
         if: always()
         uses: actions/upload-artifact@v4

@@ -437,8 +437,22 @@ elseif(ITOM_PLATFORM STREQUAL "macos")
         itom_macho_files("${_app}" _files)
         list(SORT _files ORDER DESCENDING)
         foreach(_f IN LISTS _files)
-            execute_process(COMMAND codesign --force --sign - "${_f}"
-                RESULT_VARIABLE _res OUTPUT_QUIET ERROR_QUIET)
+            if(_f STREQUAL "${_app}/Contents/MacOS/itom")
+                # codesign signs the main executable together with the bundle and fails at
+                # the non-code files in Contents/MacOS (styles, translation, ...): sign a copy
+                # outside of the bundle, the executable then has a valid standalone signature
+                set(_tmp "${_app}/../itom_codesign.tmp")
+                execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${_f}" "${_tmp}")
+                execute_process(COMMAND codesign --force --sign - "${_tmp}"
+                    RESULT_VARIABLE _res OUTPUT_QUIET ERROR_QUIET)
+                if(_res EQUAL 0)
+                    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${_tmp}" "${_f}")
+                endif()
+                file(REMOVE "${_tmp}")
+            else()
+                execute_process(COMMAND codesign --force --sign - "${_f}"
+                    RESULT_VARIABLE _res OUTPUT_QUIET ERROR_QUIET)
+            endif()
             if(NOT _res EQUAL 0)
                 message(WARNING "itom install: codesign failed for ${_f}")
             endif()
