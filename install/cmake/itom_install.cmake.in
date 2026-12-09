@@ -328,9 +328,14 @@ elseif(ITOM_PLATFORM STREQUAL "macos")
         foreach(_p IN LISTS _plugins)
             list(APPEND _exe_args "-executable=${_p}")
         endforeach()
+        # search folders for libraries referenced as @rpath/... (e.g. OpenCV of Homebrew)
+        set(_libpath_args "-libpath=${_macos}")
+        foreach(_d IN LISTS ITOM_SEARCH_DIRS)
+            list(APPEND _libpath_args "-libpath=${_d}")
+        endforeach()
         execute_process(
             COMMAND "${ITOM_DEPLOYQT}" "${_dest}/itom.app" ${_exe_args}
-                "-libpath=${_macos}" -verbose=1
+                ${_libpath_args} -verbose=1
             RESULT_VARIABLE _res)
         if(NOT _res EQUAL 0)
             message(FATAL_ERROR "macdeployqt failed (${_res})")
