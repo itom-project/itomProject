@@ -134,8 +134,12 @@ jobs:
       - name: Install the build dependencies
         run: |
           brew update
-          brew install qt opencv numpy ccache libusb hidapi libomp
-          echo "PYTHON3=$(brew --prefix python)/bin/python3" >> "$GITHUB_ENV"
+          brew install qt opencv ccache libusb hidapi libomp python@3.13
+          # Python 3.13 like the externals of Windows: the default Python of Homebrew is
+          # newer and no longer has Py_GetPath, PyWeakref_GetObject, ... used by itom
+          PY="$(brew --prefix python@3.13)/bin/python3.13"
+          "$PY" -m pip install --break-system-packages numpy
+          echo "PYTHON3=$PY" >> "$GITHUB_ENV"
 
       - name: Cache the compiler results
         uses: hendrikmuhs/ccache-action@v1.2
