@@ -163,7 +163,8 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache
 
       - name: Build
-        run: cmake --build build --parallel $(sysctl -n hw.ncpu)
+        # -k: build all other targets after an error, to see all errors in one run
+        run: cmake --build build --parallel $(sysctl -n hw.ncpu) -- -k
 
       - name: Create the package
         run: |
