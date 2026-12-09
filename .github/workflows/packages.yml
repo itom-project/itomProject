@@ -182,6 +182,16 @@ jobs:
           cp -R /Volumes/itom/itom.app "$RUNNER_TEMP/itom.app"
           hdiutil detach /Volumes/itom
 
+      - name: List the libraries outside of the bundle
+        run: |
+          # binaries of itom.app that still reference Homebrew libraries instead of the
+          # copies in the bundle (information only)
+          find "$RUNNER_TEMP/itom.app" -type f \( -name '*.dylib' -o -name '*.so' -o -perm -u+x \) |
+          while read -r f; do
+            file -b "$f" | grep -q Mach-O || continue
+            otool -L "$f" | tail -n +2 | grep -E '/(opt/homebrew|usr/local)/' | sed "s|^|${f#$RUNNER_TEMP/}: |"
+          done || true
+
       - name: Smoke test of the installed itom
         env:
           ITOM_SMOKE_TEST_RESULT: ${{ github.workspace }}/smoke_test_result.txt

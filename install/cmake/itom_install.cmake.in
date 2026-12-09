@@ -318,10 +318,16 @@ elseif(ITOM_PLATFORM STREQUAL "macos")
     endforeach()
 
     if(ITOM_DEPLOYQT)
-        # all plugins and designer plugins are additional binaries of the bundle
+        # all plugins, designer plugins and the libraries of itom (dataobject, commonLib, ...
+        # in Contents/MacOS and its lib folder) are additional binaries of the bundle: their
+        # dependencies (e.g. libomp) must also point to the bundled copies, otherwise a
+        # library is loaded twice (OMP: Error #15)
         file(GLOB_RECURSE _plugins LIST_DIRECTORIES false
             "${_macos}/plugins/*.dylib" "${_macos}/plugins/*.so"
-            "${_macos}/designer/*.dylib" "${_macos}/designer/*.so")
+            "${_macos}/designer/*.dylib" "${_macos}/designer/*.so"
+            "${_macos}/lib/*.dylib")
+        file(GLOB _itom_libs LIST_DIRECTORIES false "${_macos}/*.dylib")
+        list(APPEND _plugins ${_itom_libs})
         set(_exe_args "")
         foreach(_p IN LISTS _plugins)
             list(APPEND _exe_args "-executable=${_p}")
