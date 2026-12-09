@@ -191,6 +191,11 @@ jobs:
             file -b "$f" | grep -q Mach-O || continue
             otool -L "$f" | tail -n +2 | grep -E '/(opt/homebrew|usr/local)/' | sed "s|^|${f#$RUNNER_TEMP/}: |"
           done || true
+          echo "--- OpenMP runtimes in the bundle:"
+          find "$RUNNER_TEMP/itom.app" -name '*omp*.dylib' || true
+          echo "--- OpenMP runtimes loaded at the start of itom:"
+          DYLD_PRINT_LIBRARIES=1 perl -e 'alarm 60; exec @ARGV' "$RUNNER_TEMP/itom.app/Contents/MacOS/itom" 2>&1 |
+            grep -iE 'omp|Error #15' | head -n 20 || true
 
       - name: Smoke test of the installed itom
         env:
