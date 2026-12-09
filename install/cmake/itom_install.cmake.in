@@ -248,11 +248,11 @@ elseif(ITOM_PLATFORM STREQUAL "linux")
     file(INSTALL "${ITOM_APP_DIR}/itomSettings/itomDefault.ini" DESTINATION "${_dest}/itomSettings")
 
     # libraries outside of the system folders (e.g. externals of itomProject/3rdParty)
-    # are bundled in <dest>/lib
-    # only regular ELF files: file(GET_RUNTIME_DEPENDENCIES) aborts with "unknown error"
-    # for any other file (symlinks are covered by their target)
+    # are bundled in <dest>/lib. The dependencies are determined with ldd (recursive,
+    # resolved like by the loader); file(GET_RUNTIME_DEPENDENCIES) aborted with
+    # "file unknown error" on Ubuntu without naming the reason.
     file(GLOB_RECURSE _candidates LIST_DIRECTORIES false "${_dest}/*.so" "${_dest}/*.so.*")
-    set(_bins "")
+    set(_bins "${_dest}/qitom")
     foreach(_f IN LISTS _candidates)
         if(IS_SYMLINK "${_f}")
             continue()
@@ -260,23 +260,37 @@ elseif(ITOM_PLATFORM STREQUAL "linux")
         file(READ "${_f}" _magic LIMIT 4 HEX)
         if(_magic STREQUAL "7f454c46")
             list(APPEND _bins "${_f}")
-        else()
-            message(STATUS "itom install: no ELF file, skipped for the dependency check: ${_f}")
         endif()
     endforeach()
-    file(GET_RUNTIME_DEPENDENCIES
-        RESOLVED_DEPENDENCIES_VAR _resolved
-        UNRESOLVED_DEPENDENCIES_VAR _unresolved
-        EXECUTABLES "${_dest}/qitom"
-        LIBRARIES ${_bins}
-        DIRECTORIES "${_dest}" "${_dest}/lib" ${ITOM_SEARCH_DIRS}
-        POST_EXCLUDE_REGEXES "^/lib" "^/usr/lib" "^/usr/local/lib")
+    set(_ld_dirs "${_dest}" "${_dest}/lib" ${ITOM_SEARCH_DIRS})
+    list(JOIN _ld_dirs ":" _ld_path)
+    set(_old_ld_path "$ENV{LD_LIBRARY_PATH}")
+    set(ENV{LD_LIBRARY_PATH} "${_ld_path}:${_old_ld_path}")
+    set(_resolved "")
+    set(_unresolved "")
+    foreach(_f IN LISTS _bins)
+        execute_process(COMMAND ldd "${_f}" OUTPUT_VARIABLE _out ERROR_QUIET)
+        string(REPLACE "\n" ";" _lines "${_out}")
+        foreach(_line IN LISTS _lines)
+            if(_line MATCHES "^[ \t]*([^ \t]+) => not found")
+                list(APPEND _unresolved "${CMAKE_MATCH_1}")
+            elseif(_line MATCHES "=> (/[^ \t]+) \\(0x")
+                list(APPEND _resolved "${CMAKE_MATCH_1}")
+            endif()
+        endforeach()
+    endforeach()
+    set(ENV{LD_LIBRARY_PATH} "${_old_ld_path}")
+    list(REMOVE_DUPLICATES _resolved)
+    list(REMOVE_DUPLICATES _unresolved)
+    set(_num_added 0)
     foreach(_dep IN LISTS _resolved)
         string(FIND "${_dep}" "${_dest}/" _pos)
-        if(NOT _pos EQUAL 0)
+        if(NOT _pos EQUAL 0 AND NOT _dep MATCHES "^(/usr)?(/local)?/lib(32|64)?/")
             file(INSTALL "${_dep}" DESTINATION "${_dest}/lib" FOLLOW_SYMLINK_CHAIN MESSAGE_LAZY)
+            math(EXPR _num_added "${_num_added} + 1")
         endif()
     endforeach()
+    message(STATUS "Installing: ${_num_added} third party libraries to ${_dest}/lib")
     if(_unresolved)
         string(REPLACE ";" ", " _unresolved "${_unresolved}")
         message(STATUS "itom install: not found: ${_unresolved}")

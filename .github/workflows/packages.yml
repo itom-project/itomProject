@@ -134,7 +134,7 @@ jobs:
       - name: Install the build dependencies
         run: |
           brew update
-          brew install qt opencv numpy ccache libusb hidapi
+          brew install qt opencv numpy ccache libusb hidapi libomp
           echo "PYTHON3=$(brew --prefix python)/bin/python3" >> "$GITHUB_ENV"
 
       - name: Cache the compiler results
@@ -148,6 +148,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix opencv)" \
             -DPython_EXECUTABLE="$PYTHON3" \
+            -DOpenMP_ROOT="$(brew --prefix libomp)" \
+            -DPLUGIN_HidApi=OFF \
             -DENABLE_ITOM_EXTERNAL=OFF \
             -DBUILD_ITOM_EXTERNAL=OFF \
             -DBUILD_ITOM_CORE=ON \
