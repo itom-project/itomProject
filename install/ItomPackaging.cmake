@@ -176,13 +176,12 @@ configure_file("${ITOM_PACKAGING_DIR}/cmake/itom_install.cmake.in"
     "${CMAKE_BINARY_DIR}/itom_install.cmake" @ONLY)
 install(SCRIPT "${CMAKE_BINARY_DIR}/itom_install.cmake" COMPONENT itom)
 
-if(APPLE)
-    set(_sdk_dest "itom.app/Contents/MacOS")
-else()
-    set(_sdk_dest ".")
-endif()
+# macOS: next to itom.app in the disk image, not inside the bundle. The sdk component is
+# installed after the itom component (macdeployqt); inside the bundle, it would overwrite
+# the deployed libraries (Contents/MacOS/SDK/lib/...) with the undeployed ones of the
+# build, which still reference Homebrew (libomp loaded twice, OMP: Error #15).
 if(EXISTS "${ITOM_APP_DIR}/SDK")
-    install(DIRECTORY "${ITOM_APP_DIR}/SDK" DESTINATION "${_sdk_dest}" COMPONENT sdk
+    install(DIRECTORY "${ITOM_APP_DIR}/SDK" DESTINATION "." COMPONENT sdk
         PATTERN "*.pdb" EXCLUDE PATTERN "__pycache__" EXCLUDE)
 endif()
 
