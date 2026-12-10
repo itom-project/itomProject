@@ -466,9 +466,13 @@ elseif(ITOM_PLATFORM STREQUAL "macos")
     itom_install_tree("${ITOM_APP_DIR}/itom.app" "${_dest}/itom.app")
     set(_macos "${_dest}/itom.app/Contents/MacOS")
     file(INSTALL "${ITOM_APP_DIR}/itomSettings/itomDefault.ini" DESTINATION "${_macos}/itomSettings")
-    foreach(_folder styles translation licenses)
+    foreach(_folder styles translation licenses itom-packages)
         itom_install_tree("${ITOM_APP_DIR}/${_folder}" "${_macos}/${_folder}")
     endforeach()
+    # the post build copies of Qitom into the bundle are determined at configure time and
+    # miss files that do not exist yet in a fresh build (itom-packages, icon themes, ...)
+    itom_install_top_files("${ITOM_APP_DIR}" "${_macos}"
+        "*.rcc" "itoDebugger.py" "itoFunctions.py" "COPYING.txt")
 
     if(ITOM_DEPLOYQT)
         # all plugins, designer plugins and the libraries of itom (dataobject, commonLib, ...
