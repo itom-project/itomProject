@@ -238,7 +238,11 @@ jobs:
           perl -e 'alarm 300; exec @ARGV' lldb --batch \
             -o "process launch" -k "thread backtrace all" -k "quit 1" \
             -- "$RUNNER_TEMP/itom.app/Contents/MacOS/itom" \
-            "run=${GITHUB_WORKSPACE}/install/tests/package_smoke_test.py" 2>&1 | tail -n 400 || true
+            "run=${GITHUB_WORKSPACE}/install/tests/package_smoke_test.py" \
+            "log=$RUNNER_TEMP" 2>&1 | tail -n 400 || true
+          # the log file of itom with the messages of qDebug, qWarning, ...
+          echo "--- itomlog.txt"
+          tail -n 300 "$RUNNER_TEMP/itomlog.txt" || true
 
       - name: Upload the package
         if: always()
