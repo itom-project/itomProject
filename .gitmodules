@@ -14,11 +14,3 @@
 	path = external
 	url = ../external.git
 	branch = master
-[submodule "ITOM_PrivateMedia"]
-	path = ITOM_PrivateMedia
-	url = https://github.tik.uni-stuttgart.de/ito/ITOM_PrivateMedia.git
-	branch = master
-[submodule "ITOM_PrivateRelease"]
-	path = ITOM_PrivateRelease
-	url = https://github.tik.uni-stuttgart.de/ito/ITOM_PrivateRelease.git
-	branch = master
