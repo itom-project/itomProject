@@ -136,9 +136,11 @@ jobs:
           - target: raspios
             title: Raspberry Pi OS (Debian 13, arm64)
             image: debian:trixie
+            platform: Raspbian
           - target: jetson
             title: Jetson (Ubuntu 22.04, arm64)
             image: ubuntu:22.04
+            platform: Jetson
     container:
       image: ${{ matrix.image }}
 
@@ -197,6 +199,7 @@ jobs:
             -DBUILD_ITOM_CORE=ON \
             -DBUILD_ITOM_PLUGINS=ON \
             -DBUILD_ITOM_DESIGNERPLUGINS=ON \
+            -DITOM_PLUGIN_PLATFORM=${{ matrix.platform }} \
             -DBUILD_WITH_PCL=OFF \
             -DBUILD_WITH_HELPVIEWER=OFF \
             -DPLUGIN_PclTools=OFF \
