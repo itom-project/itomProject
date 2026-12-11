@@ -1,0 +1,508 @@
+# Install script of itom (generated from install/cmake/itom_install.cmake.in by
+# install/ItomPackaging.cmake). It is executed by "cmake --install" and by CPack and
+# copies the itom application folder of the build together with its runtime
+# dependencies to the installation folder.
+
+if(POLICY CMP0207)
+    # file(GET_RUNTIME_DEPENDENCIES) normalizes paths before matching
+    cmake_policy(SET CMP0207 NEW)
+endif()
+
+set(ITOM_APP_DIR "@ITOM_APP_DIR@")
+set(ITOM_PLATFORM "@ITOM_PACKAGE_PLATFORM@")
+set(ITOM_DEBUG_POSTFIX "@CMAKE_DEBUG_POSTFIX@")
+set(ITOM_SEARCH_DIRS "@ITOM_PACKAGE_SEARCH_DIRS@")
+set(ITOM_DEPLOYQT "@ITOM_PACKAGE_DEPLOYQT@")
+set(ITOM_QT_PREFIX "@ITOM_PACKAGE_QT_PREFIX@")
+set(ITOM_PYTHON_DIR "@ITOM_PACKAGE_PYTHON_DIR@")
+set(ITOM_WORK_DIR "@CMAKE_BINARY_DIR@/packaging")
+if(NOT "@ITOM_PACKAGE_DEPENDENCY_TOOL@" STREQUAL "")
+    # Windows: dumpbin of MSVC (Linux/macOS: objdump/otool are found automatically)
+    set(CMAKE_GET_RUNTIME_DEPENDENCIES_PLATFORM "windows+pe")
+    set(CMAKE_GET_RUNTIME_DEPENDENCIES_TOOL "@ITOM_PACKAGE_DEPENDENCY_TOOL@")
+    set(CMAKE_GET_RUNTIME_DEPENDENCIES_COMMAND "@ITOM_PACKAGE_DEPENDENCY_COMMAND@")
+endif()
+
+if(DEFINED ENV{DESTDIR} AND NOT "$ENV{DESTDIR}" STREQUAL "")
+    set(_dest "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}")
+else()
+    set(_dest "${CMAKE_INSTALL_PREFIX}")
+endif()
+# _dest is the real destination (also used to read the installed files and to run
+# windeployqt/macdeployqt/ldd there). file(INSTALL) itself prepends DESTDIR to absolute
+# destinations (CPack DEB/DragNDrop install with DESTDIR), so DESTDIR is cleared while
+# this script runs and restored at its end.
+set(_itom_old_destdir "$ENV{DESTDIR}")
+set(ENV{DESTDIR} "")
+
+if(CMAKE_INSTALL_CONFIG_NAME MATCHES "^[Dd]ebug$")
+    message(WARNING "itom install: only Release builds are packaged; the files of the "
+        "configuration '${CMAKE_INSTALL_CONFIG_NAME}' are skipped where a Release file exists.")
+endif()
+
+# ---------------------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------------------
+
+# Returns TRUE in ${out} if <dir>/<name> is the debug variant of a release file in the
+# same folder (e.g. dataobjectd.dll next to dataobject.dll, libdataobjectd.so next to
+# libdataobject.so).
+function(itom_is_debug_variant dir name out)
+    set(${out} FALSE PARENT_SCOPE)
+    if(NOT ITOM_DEBUG_POSTFIX)
+        return()
+    endif()
+    string(REGEX MATCH "^(.+)${ITOM_DEBUG_POSTFIX}(\\.(dll|exe|so|dylib|pdb|lib)(\\..*)?)$" _m "${name}")
+    if(_m AND EXISTS "${dir}/${CMAKE_MATCH_1}${CMAKE_MATCH_2}")
+        set(${out} TRUE PARENT_SCOPE)
+    endif()
+endfunction()
+
+# Copies all files below <src> to <dst> without build artifacts (pdb, lib, ...),
+# __pycache__ folders and debug variants.
+function(itom_install_tree src dst)
+    if(NOT EXISTS "${src}")
+        return()
+    endif()
+    file(GLOB_RECURSE _files LIST_DIRECTORIES false RELATIVE "${src}" "${src}/*")
+    set(_dirs "")
+    foreach(_f IN LISTS _files)
+        if(_f MATCHES "(^|/)__pycache__/" OR _f MATCHES "\\.(pdb|ilk|exp|lib|iobj|ipdb|a)$")
+            continue()
+        endif()
+        get_filename_component(_sub "${_f}" DIRECTORY)
+        get_filename_component(_name "${_f}" NAME)
+        itom_is_debug_variant("${src}/${_sub}" "${_name}" _is_debug)
+        if(_is_debug)
+            continue()
+        endif()
+        string(MAKE_C_IDENTIFIER "dir_${_sub}" _key)
+        if(NOT DEFINED _files_${_key})
+            list(APPEND _dirs "${_sub}")
+            set(_files_${_key} "")
+        endif()
+        list(APPEND _files_${_key} "${src}/${_f}")
+    endforeach()
+    foreach(_sub IN LISTS _dirs)
+        string(MAKE_C_IDENTIFIER "dir_${_sub}" _key)
+        file(INSTALL ${_files_${_key}} DESTINATION "${dst}/${_sub}" USE_SOURCE_PERMISSIONS
+            MESSAGE_LAZY)
+    endforeach()
+endfunction()
+
+# Copies the files in <src> (not recursive) that match one of the globbing expressions.
+function(itom_install_top_files src dst)
+    set(_globs ${ARGN})
+    list(TRANSFORM _globs PREPEND "${src}/")
+    file(GLOB _files LIST_DIRECTORIES false ${_globs})
+    set(_selected "")
+    foreach(_f IN LISTS _files)
+        get_filename_component(_name "${_f}" NAME)
+        itom_is_debug_variant("${src}" "${_name}" _is_debug)
+        if(NOT _is_debug AND NOT IS_DIRECTORY "${_f}")
+            list(APPEND _selected "${_f}")
+        endif()
+    endforeach()
+    if(_selected)
+        file(INSTALL ${_selected} DESTINATION "${dst}" USE_SOURCE_PERMISSIONS MESSAGE_LAZY)
+    endif()
+endfunction()
+
+set(_app_folders styles translation itom-packages designer plugins lib licenses demo)
+
+# ---------------------------------------------------------------------------------------
+# Windows
+# ---------------------------------------------------------------------------------------
+if(ITOM_PLATFORM STREQUAL "windows")
+    # 1. itom
+    itom_install_top_files("${ITOM_APP_DIR}" "${_dest}"
+        "qitom.exe" "*.dll" "*.rcc" "itoDebugger.py" "itoFunctions.py" "COPYING.txt")
+    foreach(_folder IN LISTS _app_folders)
+        itom_install_tree("${ITOM_APP_DIR}/${_folder}" "${_dest}/${_folder}")
+    endforeach()
+    file(INSTALL "${ITOM_APP_DIR}/itomSettings/itomDefault.ini" DESTINATION "${_dest}/itomSettings")
+
+    # 2. Qt runtime and Qt tools. windeployqt also deploys the Qt Designer plugins of Qt;
+    #    they must not be in itom's designer folder (it may only contain itom designer
+    #    plugins), therefore Qt is deployed to a temporary folder first.
+    set(_qt_tools assistant designer linguist lrelease lupdate uic rcc qhelpgenerator)
+    set(_qt_tool_exes "")
+    foreach(_tool IN LISTS _qt_tools)
+        if(EXISTS "${ITOM_QT_PREFIX}/bin/${_tool}.exe")
+            file(INSTALL "${ITOM_QT_PREFIX}/bin/${_tool}.exe" DESTINATION "${_dest}" MESSAGE_LAZY)
+            list(APPEND _qt_tool_exes "${_dest}/${_tool}.exe")
+        endif()
+    endforeach()
+    if(ITOM_DEPLOYQT)
+        set(_qt_tmp "${ITOM_WORK_DIR}/qt_deployment")
+        file(REMOVE_RECURSE "${_qt_tmp}")
+        foreach(_exe "${_dest}/qitom.exe" ${_qt_tool_exes})
+            execute_process(
+                COMMAND "${ITOM_DEPLOYQT}" --dir "${_qt_tmp}" --no-compiler-runtime "${_exe}"
+                RESULT_VARIABLE _res OUTPUT_QUIET ERROR_VARIABLE _err)
+            if(NOT _res EQUAL 0)
+                message(FATAL_ERROR "windeployqt failed for ${_exe}:\n${_err}")
+            endif()
+        endforeach()
+        file(REMOVE_RECURSE "${_qt_tmp}/designer")
+        message(STATUS "Installing: Qt runtime (windeployqt) to ${_dest}")
+        file(INSTALL "${_qt_tmp}/" DESTINATION "${_dest}" MESSAGE_NEVER)
+    else()
+        message(WARNING "itom install: windeployqt not found, the Qt runtime is not installed.")
+    endif()
+
+    # 3. Python of the build, without its site-packages (the setup installs the
+    #    mandatory packages from the bundled wheels); only pip is kept.
+    if(ITOM_PYTHON_DIR)
+        message(STATUS "Installing: Python ${ITOM_PYTHON_DIR} to ${_dest}/python3")
+        file(GLOB _py_children LIST_DIRECTORIES true "${ITOM_PYTHON_DIR}/*")
+        foreach(_child IN LISTS _py_children)
+            get_filename_component(_name "${_child}" NAME)
+            if(_name MATCHES "^(Doc|Scripts|Lib|__pycache__)$")
+                continue()
+            endif()
+            if(IS_DIRECTORY "${_child}")
+                file(INSTALL "${_child}" DESTINATION "${_dest}/python3" MESSAGE_NEVER
+                    PATTERN "__pycache__" EXCLUDE)
+            else()
+                file(INSTALL "${_child}" DESTINATION "${_dest}/python3" MESSAGE_NEVER)
+            endif()
+        endforeach()
+        file(INSTALL "${ITOM_PYTHON_DIR}/Lib" DESTINATION "${_dest}/python3" MESSAGE_NEVER
+            PATTERN "__pycache__" EXCLUDE PATTERN "site-packages" EXCLUDE)
+        file(GLOB _pip LIST_DIRECTORIES true
+            "${ITOM_PYTHON_DIR}/Lib/site-packages/pip"
+            "${ITOM_PYTHON_DIR}/Lib/site-packages/pip-*.dist-info"
+            "${ITOM_PYTHON_DIR}/Lib/site-packages/README.txt")
+        file(INSTALL ${_pip} DESTINATION "${_dest}/python3/Lib/site-packages" MESSAGE_NEVER
+            PATTERN "__pycache__" EXCLUDE)
+        # Scripts: only the pip launchers; pip creates the launchers of the packages it installs
+        file(GLOB _pip_exes "${ITOM_PYTHON_DIR}/Scripts/pip*.exe")
+        if(_pip_exes)
+            file(INSTALL ${_pip_exes} DESTINATION "${_dest}/python3/Scripts" MESSAGE_NEVER)
+        endif()
+        # python3.dll and python3XY.dll are loaded by qitom.exe at startup
+        file(GLOB _py_dlls "${ITOM_PYTHON_DIR}/python3*.dll")
+        file(INSTALL ${_py_dlls} DESTINATION "${_dest}" MESSAGE_LAZY)
+    endif()
+
+    # 4. third party DLLs: transitive dependencies of all installed binaries. Only the
+    #    folders of the externals and the Windows system folders are searched (and not
+    #    the PATH of the build machine, which may contain unrelated DLLs).
+    file(GLOB_RECURSE _bins LIST_DIRECTORIES false "${_dest}/*.dll" "${_dest}/*.exe")
+    list(FILTER _bins EXCLUDE REGEX "/(python3|pythonPackages)/")
+    set(_exes ${_bins})
+    list(FILTER _exes INCLUDE REGEX "\\.exe$")
+    list(FILTER _bins INCLUDE REGEX "\\.dll$")
+    set(_old_path "$ENV{PATH}")
+    set(ENV{PATH} "$ENV{SystemRoot}/System32;$ENV{SystemRoot}")
+    file(GET_RUNTIME_DEPENDENCIES
+        RESOLVED_DEPENDENCIES_VAR _resolved
+        UNRESOLVED_DEPENDENCIES_VAR _unresolved
+        CONFLICTING_DEPENDENCIES_PREFIX _conflict
+        EXECUTABLES ${_exes}
+        LIBRARIES ${_bins}
+        DIRECTORIES "${_dest}" ${ITOM_SEARCH_DIRS}
+        PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-"
+        POST_EXCLUDE_REGEXES "[/\\\\][Ss]ystem32[/\\\\]" "[/\\\\][Ss]ys[Ww][Oo][Ww]64[/\\\\]")
+    set(ENV{PATH} "${_old_path}")
+    string(TOLOWER "${_dest}/" _dest_lower)
+    file(TO_CMAKE_PATH "${_dest_lower}" _dest_lower)
+    set(_added "")
+    foreach(_dep IN LISTS _resolved)
+        file(TO_CMAKE_PATH "${_dep}" _dep_path)
+        string(TOLOWER "${_dep_path}" _dep_lower)
+        string(FIND "${_dep_lower}" "${_dest_lower}" _pos)
+        if(NOT _pos EQUAL 0)
+            file(INSTALL "${_dep_path}" DESTINATION "${_dest}" MESSAGE_NEVER)
+            get_filename_component(_name "${_dep_path}" NAME)
+            list(APPEND _added "${_name}")
+        endif()
+    endforeach()
+    list(LENGTH _added _num_added)
+    message(STATUS "Installing: ${_num_added} third party DLLs to ${_dest}")
+    foreach(_name IN LISTS _conflict_FILENAMES)
+        # only report conflicts with a candidate outside of the installation
+        set(_outside FALSE)
+        foreach(_cand IN LISTS _conflict_${_name})
+            file(TO_CMAKE_PATH "${_cand}" _cand)
+            string(TOLOWER "${_cand}" _cand)
+            string(FIND "${_cand}" "${_dest_lower}" _pos)
+            if(NOT _pos EQUAL 0)
+                set(_outside TRUE)
+            endif()
+        endforeach()
+        if(_outside)
+            message(STATUS "itom install: ${_name} found in several folders: ${_conflict_${_name}}")
+        endif()
+    endforeach()
+    if(_unresolved)
+        # e.g. Qt SQL drivers of not installed databases or vendor SDKs of camera plugins
+        string(REPLACE ";" ", " _unresolved "${_unresolved}")
+        message(STATUS "itom install: not found (neither bundled nor system): ${_unresolved}")
+    endif()
+
+# ---------------------------------------------------------------------------------------
+# Linux: folder /opt/itom, the libraries of the distribution are package dependencies
+# ---------------------------------------------------------------------------------------
+elseif(ITOM_PLATFORM STREQUAL "linux")
+    itom_install_top_files("${ITOM_APP_DIR}" "${_dest}"
+        "qitom" "*.so" "*.so.*" "*.rcc" "itoDebugger.py" "itoFunctions.py" "COPYING.txt")
+    foreach(_folder IN LISTS _app_folders)
+        itom_install_tree("${ITOM_APP_DIR}/${_folder}" "${_dest}/${_folder}")
+    endforeach()
+    file(INSTALL "${ITOM_APP_DIR}/itomSettings/itomDefault.ini" DESTINATION "${_dest}/itomSettings")
+
+    # libraries outside of the system folders (e.g. externals of itomProject/3rdParty)
+    # are bundled in <dest>/lib. The dependencies are determined with ldd (recursive,
+    # resolved like by the loader); file(GET_RUNTIME_DEPENDENCIES) aborted with
+    # "file unknown error" on Ubuntu without naming the reason.
+    file(GLOB_RECURSE _candidates LIST_DIRECTORIES false "${_dest}/*.so" "${_dest}/*.so.*")
+    set(_bins "${_dest}/qitom")
+    foreach(_f IN LISTS _candidates)
+        if(IS_SYMLINK "${_f}")
+            continue()
+        endif()
+        file(READ "${_f}" _magic LIMIT 4 HEX)
+        if(_magic STREQUAL "7f454c46")
+            list(APPEND _bins "${_f}")
+        endif()
+    endforeach()
+    set(_ld_dirs "${_dest}" "${_dest}/lib" ${ITOM_SEARCH_DIRS})
+    list(JOIN _ld_dirs ":" _ld_path)
+    set(_old_ld_path "$ENV{LD_LIBRARY_PATH}")
+    set(ENV{LD_LIBRARY_PATH} "${_ld_path}:${_old_ld_path}")
+    set(_resolved "")
+    set(_unresolved "")
+    foreach(_f IN LISTS _bins)
+        execute_process(COMMAND ldd "${_f}" OUTPUT_VARIABLE _out ERROR_QUIET)
+        string(REPLACE "\n" ";" _lines "${_out}")
+        foreach(_line IN LISTS _lines)
+            if(_line MATCHES "^[ \t]*([^ \t]+) => not found")
+                list(APPEND _unresolved "${CMAKE_MATCH_1}")
+            elseif(_line MATCHES "=> (/[^ \t]+) \\(0x")
+                list(APPEND _resolved "${CMAKE_MATCH_1}")
+            endif()
+        endforeach()
+    endforeach()
+    set(ENV{LD_LIBRARY_PATH} "${_old_ld_path}")
+    list(REMOVE_DUPLICATES _resolved)
+    list(REMOVE_DUPLICATES _unresolved)
+    set(_num_added 0)
+    foreach(_dep IN LISTS _resolved)
+        string(FIND "${_dep}" "${_dest}/" _pos)
+        if(NOT _pos EQUAL 0 AND NOT _dep MATCHES "^(/usr)?(/local)?/lib(32|64)?/")
+            file(INSTALL "${_dep}" DESTINATION "${_dest}/lib" FOLLOW_SYMLINK_CHAIN MESSAGE_LAZY)
+            math(EXPR _num_added "${_num_added} + 1")
+        endif()
+    endforeach()
+    message(STATUS "Installing: ${_num_added} third party libraries to ${_dest}/lib")
+    if(_unresolved)
+        string(REPLACE ";" ", " _unresolved "${_unresolved}")
+        message(STATUS "itom install: not found: ${_unresolved}")
+    endif()
+
+# ---------------------------------------------------------------------------------------
+# macOS: itom.app (created by the build) with the Qt frameworks
+# ---------------------------------------------------------------------------------------
+elseif(ITOM_PLATFORM STREQUAL "macos")
+    # all Mach-O files (no symlinks) below a folder
+    function(itom_macho_files _dir _out)
+        file(GLOB_RECURSE _all LIST_DIRECTORIES false "${_dir}/*")
+        set(_res "")
+        foreach(_f IN LISTS _all)
+            if(NOT IS_SYMLINK "${_f}")
+                file(READ "${_f}" _magic LIMIT 4 HEX)
+                if(_magic MATCHES "^(cffaedfe|cefaedfe|cafebabe)$")
+                    list(APPEND _res "${_f}")
+                endif()
+            endif()
+        endforeach()
+        set(${_out} "${_res}" PARENT_SCOPE)
+    endfunction()
+
+    # Makes the bundle self-contained after macdeployqt: macdeployqt keeps the absolute
+    # LC_RPATH entries of the copied libraries (e.g. /opt/homebrew/Cellar/opencv/.../lib),
+    # dyld then loads @rpath/... libraries from there instead of from the bundle (and
+    # e.g. libomp twice: OMP: Error #15). Missing dependencies are copied to
+    # Contents/Frameworks, absolute references are changed to @rpath/..., absolute rpaths
+    # are replaced by @loader_path/<path to Contents/Frameworks> and all binaries are
+    # signed again (ad hoc; install_name_tool invalidates the signatures on arm64).
+    # Python.framework is not bundled yet and remains an external reference.
+    function(itom_macos_fix_bundle _app)
+        set(_fw "${_app}/Contents/Frameworks")
+        set(_changed TRUE)
+        set(_round 0)
+        while(_changed AND _round LESS 6)
+            set(_changed FALSE)
+            math(EXPR _round "${_round} + 1")
+            itom_macho_files("${_app}" _files)
+            foreach(_f IN LISTS _files)
+                get_filename_component(_fdir "${_f}" DIRECTORY)
+                execute_process(COMMAND otool -l "${_f}" OUTPUT_VARIABLE _lc ERROR_QUIET)
+                string(REGEX MATCHALL
+                    "cmd LC_(LOAD|LOAD_WEAK|REEXPORT|LOAD_UPWARD)_DYLIB\n[^\n]*\n *name [^\n]*"
+                    _deps "${_lc}")
+                string(REGEX MATCHALL "cmd LC_RPATH\n[^\n]*\n *path [^\n]*" _rps "${_lc}")
+                set(_rpaths "")
+                foreach(_r IN LISTS _rps)
+                    string(REGEX REPLACE ".*path (.*) \\(offset.*" "\\1" _r "${_r}")
+                    list(APPEND _rpaths "${_r}")
+                endforeach()
+
+                foreach(_d IN LISTS _deps)
+                    string(REGEX REPLACE ".*name (.*) \\(offset.*" "\\1" _d "${_d}")
+                    if(_d MATCHES "Python\\.framework")
+                        continue()
+                    endif()
+                    if(_d MATCHES "^@rpath/(.+)$")
+                        set(_rest "${CMAKE_MATCH_1}")
+                        if(EXISTS "${_fw}/${_rest}")
+                            continue()
+                        endif()
+                        # search the rpaths of the file and the search folders
+                        set(_found "")
+                        foreach(_r IN LISTS _rpaths ITOM_SEARCH_DIRS)
+                            string(REPLACE "@loader_path" "${_fdir}" _r "${_r}")
+                            string(REPLACE "@executable_path" "${_app}/Contents/MacOS" _r "${_r}")
+                            if(EXISTS "${_r}/${_rest}")
+                                get_filename_component(_found "${_r}/${_rest}" REALPATH)
+                                break()
+                            endif()
+                        endforeach()
+                        if(_found MATCHES "^${_app}/" OR _found STREQUAL "")
+                            if(_found STREQUAL "")
+                                message(WARNING "itom install: ${_d} of ${_f} not found")
+                            endif()
+                            continue()
+                        endif()
+                        if(_rest MATCHES "\\.framework/")
+                            message(WARNING "itom install: framework ${_found} is not bundled")
+                            continue()
+                        endif()
+                        set(_name "${_rest}")
+                    elseif(_d MATCHES "^/(opt/homebrew|usr/local)/")
+                        if(_d MATCHES "/([^/]+\\.framework/.+)$")
+                            set(_rest "${CMAKE_MATCH_1}")
+                            if(EXISTS "${_fw}/${_rest}")
+                                execute_process(COMMAND install_name_tool -change "${_d}"
+                                    "@rpath/${_rest}" "${_f}" ERROR_QUIET)
+                                set(_changed TRUE)
+                            else()
+                                message(WARNING "itom install: framework ${_d} is not bundled")
+                            endif()
+                            continue()
+                        endif()
+                        get_filename_component(_found "${_d}" REALPATH)
+                        get_filename_component(_name "${_d}" NAME)
+                        execute_process(COMMAND install_name_tool -change "${_d}"
+                            "@rpath/${_name}" "${_f}" ERROR_QUIET)
+                        set(_changed TRUE)
+                    else()
+                        continue()
+                    endif()
+                    if(NOT EXISTS "${_fw}/${_name}" AND EXISTS "${_found}")
+                        message(STATUS "itom install: bundling ${_found}")
+                        get_filename_component(_sub "${_fw}/${_name}" DIRECTORY)
+                        file(MAKE_DIRECTORY "${_sub}")
+                        execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${_found}"
+                            "${_fw}/${_name}")
+                        execute_process(COMMAND chmod 755 "${_fw}/${_name}")
+                        execute_process(COMMAND install_name_tool -id "@rpath/${_name}"
+                            "${_fw}/${_name}" ERROR_QUIET)
+                        set(_changed TRUE)
+                    endif()
+                endforeach()
+
+                # rpaths: only relative ones, at least the one to Contents/Frameworks
+                file(RELATIVE_PATH _rel "${_fdir}" "${_fw}")
+                set(_own "@loader_path/${_rel}")
+                if(_rel STREQUAL "")
+                    set(_own "@loader_path")
+                endif()
+                foreach(_r IN LISTS _rpaths)
+                    if(NOT _r MATCHES "^@")
+                        execute_process(COMMAND install_name_tool -delete_rpath "${_r}" "${_f}"
+                            ERROR_QUIET)
+                    endif()
+                endforeach()
+                if(NOT _own IN_LIST _rpaths)
+                    execute_process(COMMAND install_name_tool -add_rpath "${_own}" "${_f}"
+                        ERROR_QUIET)
+                endif()
+            endforeach()
+        endwhile()
+
+        # sign again, the nested binaries first
+        itom_macho_files("${_app}" _files)
+        list(SORT _files ORDER DESCENDING)
+        foreach(_f IN LISTS _files)
+            if(_f STREQUAL "${_app}/Contents/MacOS/itom")
+                # codesign signs the main executable together with the bundle and fails at
+                # the non-code files in Contents/MacOS (styles, translation, ...): sign a copy
+                # outside of the bundle, the executable then has a valid standalone signature
+                set(_tmp "${_app}/../itom_codesign.tmp")
+                execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${_f}" "${_tmp}")
+                execute_process(COMMAND codesign --force --sign - "${_tmp}"
+                    RESULT_VARIABLE _res OUTPUT_QUIET ERROR_QUIET)
+                if(_res EQUAL 0)
+                    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${_tmp}" "${_f}")
+                endif()
+                file(REMOVE "${_tmp}")
+            else()
+                execute_process(COMMAND codesign --force --sign - "${_f}"
+                    RESULT_VARIABLE _res OUTPUT_QUIET ERROR_QUIET)
+            endif()
+            if(NOT _res EQUAL 0)
+                message(WARNING "itom install: codesign failed for ${_f}")
+            endif()
+        endforeach()
+    endfunction()
+
+    if(NOT EXISTS "${ITOM_APP_DIR}/itom.app")
+        message(FATAL_ERROR "itom install: ${ITOM_APP_DIR}/itom.app not found.")
+    endif()
+    message(STATUS "Installing: ${ITOM_APP_DIR}/itom.app to ${_dest}")
+    itom_install_tree("${ITOM_APP_DIR}/itom.app" "${_dest}/itom.app")
+    set(_macos "${_dest}/itom.app/Contents/MacOS")
+    file(INSTALL "${ITOM_APP_DIR}/itomSettings/itomDefault.ini" DESTINATION "${_macos}/itomSettings")
+    foreach(_folder styles translation licenses itom-packages)
+        itom_install_tree("${ITOM_APP_DIR}/${_folder}" "${_macos}/${_folder}")
+    endforeach()
+    # the post build copies of Qitom into the bundle are determined at configure time and
+    # miss files that do not exist yet in a fresh build (itom-packages, icon themes, ...)
+    itom_install_top_files("${ITOM_APP_DIR}" "${_macos}"
+        "*.rcc" "itoDebugger.py" "itoFunctions.py" "COPYING.txt")
+
+    if(ITOM_DEPLOYQT)
+        # all plugins, designer plugins and the libraries of itom (dataobject, commonLib, ...
+        # below Contents/MacOS, e.g. SDK/lib/<platform>) are additional binaries of the
+        # bundle: their dependencies (e.g. libomp) must also point to the bundled copies,
+        # otherwise a library is loaded twice (OMP: Error #15)
+        file(GLOB_RECURSE _plugins LIST_DIRECTORIES false
+            "${_macos}/*.dylib" "${_macos}/*.so")
+        set(_exe_args "")
+        foreach(_p IN LISTS _plugins)
+            list(APPEND _exe_args "-executable=${_p}")
+        endforeach()
+        # search folders for libraries referenced as @rpath/... (e.g. OpenCV of Homebrew)
+        set(_libpath_args "-libpath=${_macos}")
+        foreach(_d IN LISTS ITOM_SEARCH_DIRS)
+            list(APPEND _libpath_args "-libpath=${_d}")
+        endforeach()
+        execute_process(
+            COMMAND "${ITOM_DEPLOYQT}" "${_dest}/itom.app" ${_exe_args}
+                ${_libpath_args} -verbose=1
+            RESULT_VARIABLE _res)
+        if(NOT _res EQUAL 0)
+            message(FATAL_ERROR "macdeployqt failed (${_res})")
+        endif()
+        itom_macos_fix_bundle("${_dest}/itom.app")
+    else()
+        message(WARNING "itom install: macdeployqt not found, the Qt frameworks are not bundled.")
+    endif()
+else()
+    message(FATAL_ERROR "itom install: unknown platform '${ITOM_PLATFORM}'")
+endif()
+
+set(ENV{DESTDIR} "${_itom_old_destdir}")

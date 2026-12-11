@@ -1,0 +1,389 @@
+name: Installation packages
+
+# Builds itom, the plugins and the designer plugins and creates the installation packages
+# with CPack (install/ItomPackaging.cmake):
+#   - Ubuntu: .deb package, installed with apt and tested with install/tests/package_smoke_test.py
+#   - macOS:  .dmg with itom.app, mounted and tested the same way
+#   - Raspberry Pi OS (Debian 13) and NVIDIA Jetson (JetPack 6, Ubuntu 22.04): .deb for arm64,
+#     built in the container of the distribution on an arm64 runner, tested like Ubuntu
+# The private plugins (github.tik.uni-stuttgart.de) are not accessible from GitHub Actions.
+# The Windows setup (NSIS) is built locally, see install/README.md.
+
+on:
+  push:
+    branches:
+      - cmake_packaging
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    name: Ubuntu, .deb
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # full history with tags: the version of itom is determined by "git describe"
+          fetch-depth: 0
+
+      - name: Checkout the public submodules
+        # not the private submodules ITOM_PrivateMedia and ITOM_PrivateRelease, they are
+        # hosted on github.tik.uni-stuttgart.de and not accessible from GitHub Actions
+        run: git submodule update --init itom plugins designerplugins external
+
+      - name: Fetch the tags of the submodules
+        run: git submodule foreach 'git fetch --tags --force --quiet || true'
+
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ccache git dpkg-dev file xvfb xauth \
+            python3-dev python3-numpy libopencv-dev \
+            qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
+            libqt6svg6-dev libqt6opengl6-dev qt6-5compat-dev qt6-webengine-dev \
+            qt6-declarative-dev libgl-dev libglu1-mesa-dev \
+            libusb-1.0-0-dev libhidapi-dev libudev-dev
+
+      - name: Cache the compiler results
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: packages-ubuntu
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_CORE=ON \
+            -DBUILD_ITOM_PLUGINS=ON \
+            -DBUILD_ITOM_DESIGNERPLUGINS=ON \
+            -DBUILD_WITH_PCL=OFF \
+            -DBUILD_WITH_HELPVIEWER=OFF \
+            -DPLUGIN_PclTools=OFF \
+            -DPLUGIN_FireGrabber=OFF \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache
+
+      - name: Build
+        run: cmake --build build --parallel $(nproc)
+
+      - name: Create the package
+        run: |
+          cd build
+          cpack -G DEB
+          ls -l packages
+
+      - name: Install the package
+        run: |
+          sudo apt-get install -y ./build/packages/*.deb
+          ls -l /opt/itom /usr/bin/itom
+
+      - name: Check the libraries of the installation
+        run: |
+          export LD_LIBRARY_PATH=/opt/itom:/opt/itom/lib
+          missing=$(find /opt/itom -type f \( -name 'qitom' -o -name '*.so' -o -name '*.so.*' \) \
+            -exec sh -c 'ldd "$1" | grep "not found" | sed "s|^|$1: |"' _ {} \; || true)
+          if [ -n "$missing" ]; then
+            echo "$missing"
+            exit 1
+          fi
+
+      - name: Smoke test of the installed itom
+        env:
+          ITOM_SMOKE_TEST_RESULT: ${{ github.workspace }}/smoke_test_result.txt
+          ITOM_SMOKE_TEST_EXIT: "1"
+          QT_QPA_PLATFORM: xcb
+        run: |
+          timeout 300 xvfb-run -a itom "run=${GITHUB_WORKSPACE}/install/tests/package_smoke_test.py" || code=$?
+          cat smoke_test_result.txt || true
+          grep -q "RESULT: OK" smoke_test_result.txt
+
+      - name: Uninstall the package
+        run: |
+          sudo apt-get remove -y itom
+          test ! -e /usr/bin/itom
+
+      - name: Upload the package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: itom-ubuntu-deb
+          path: build/packages/*.deb
+          if-no-files-found: ignore
+
+  linux-arm64:
+    # same as the job ubuntu, but on arm64 in the container of the target distribution:
+    #   - raspios: Raspberry Pi OS 13 (64 bit) is based on Debian 13 (trixie)
+    #   - jetson:  NVIDIA Jetson, JetPack 6 is based on Ubuntu 22.04 (Qt 6.2)
+    name: ${{ matrix.title }}, .deb
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: raspios
+            title: Raspberry Pi OS (Debian 13, arm64)
+            image: debian:trixie
+            platform: Raspbian
+          - target: jetson
+            title: Jetson (Ubuntu 22.04, arm64)
+            image: ubuntu:22.04
+            platform: Jetson
+    container:
+      image: ${{ matrix.image }}
+
+    steps:
+      - name: Install git
+        # actions/checkout needs git in the container for a repository with history and tags
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout the public submodules
+        run: |
+          git config --global --add safe.directory '*'
+          git submodule update --init itom plugins designerplugins external
+
+      - name: Fetch the tags of the submodules
+        run: git submodule foreach 'git fetch --tags --force --quiet || true'
+
+      - name: Install the build dependencies
+        run: |
+          # some Qt 6 packages have different names in Debian 13 and Ubuntu 22.04:
+          # install the first available name of every "a|b" group
+          # qt6-webengine-dev-tools: Qt6WebEngineCoreTools of Ubuntu 22.04 needs qwebengine_convert_dict
+          pkgs=""
+          for group in \
+            build-essential cmake ccache dpkg-dev file xvfb xauth \
+            python3-dev python3-numpy libopencv-dev \
+            qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
+            "qt6-svg-dev|libqt6svg6-dev" "libqt6opengl6-dev|qt6-base-dev" \
+            "qt6-5compat-dev|libqt6core5compat6-dev" qt6-webengine-dev qt6-webengine-dev-tools \
+            qt6-declarative-dev libgl-dev libglu1-mesa-dev \
+            libusb-1.0-0-dev libhidapi-dev libudev-dev; do
+            for p in $(echo "$group" | tr '|' ' '); do
+              if apt-cache show "$p" > /dev/null 2>&1; then pkgs="$pkgs $p"; break; fi
+            done
+          done
+          echo "packages:$pkgs"
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $pkgs
+
+      - name: Cache the compiler results
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: packages-${{ matrix.target }}
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_CORE=ON \
+            -DBUILD_ITOM_PLUGINS=ON \
+            -DBUILD_ITOM_DESIGNERPLUGINS=ON \
+            -DITOM_PLUGIN_PLATFORM=${{ matrix.platform }} \
+            -DBUILD_WITH_PCL=OFF \
+            -DBUILD_WITH_HELPVIEWER=OFF \
+            -DPLUGIN_PclTools=OFF \
+            -DPLUGIN_FireGrabber=OFF \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache
+
+      - name: Build
+        run: cmake --build build --parallel $(nproc)
+
+      - name: Create the package
+        run: |
+          cd build
+          cpack -G DEB
+          ls -l packages
+
+      - name: Install the package
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ./build/packages/*.deb
+          ls -l /opt/itom /usr/bin/itom
+
+      - name: Check the libraries of the installation
+        run: |
+          export LD_LIBRARY_PATH=/opt/itom:/opt/itom/lib
+          missing=$(find /opt/itom -type f \( -name 'qitom' -o -name '*.so' -o -name '*.so.*' \) \
+            -exec sh -c 'ldd "$1" | grep "not found" | sed "s|^|$1: |"' _ {} \; || true)
+          if [ -n "$missing" ]; then
+            echo "$missing"
+            exit 1
+          fi
+
+      - name: Smoke test of the installed itom
+        env:
+          ITOM_SMOKE_TEST_RESULT: ${{ github.workspace }}/smoke_test_result.txt
+          ITOM_SMOKE_TEST_EXIT: "1"
+          QT_QPA_PLATFORM: xcb
+        run: |
+          timeout 300 xvfb-run -a itom "run=${GITHUB_WORKSPACE}/install/tests/package_smoke_test.py" || code=$?
+          cat smoke_test_result.txt || true
+          grep -q "RESULT: OK" smoke_test_result.txt
+
+      - name: Uninstall the package
+        run: |
+          apt-get remove -y itom
+          test ! -e /usr/bin/itom
+
+      - name: Upload the package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: itom-${{ matrix.target }}-deb
+          path: build/packages/*.deb
+          if-no-files-found: ignore
+
+  macos:
+    name: macOS, .dmg
+    runs-on: macos-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # full history with tags: the version of itom is determined by "git describe"
+          fetch-depth: 0
+
+      - name: Checkout the public submodules
+        # not the private submodules ITOM_PrivateMedia and ITOM_PrivateRelease, they are
+        # hosted on github.tik.uni-stuttgart.de and not accessible from GitHub Actions
+        run: git submodule update --init itom plugins designerplugins external
+
+      - name: Fetch the tags of the submodules
+        run: git submodule foreach 'git fetch --tags --force --quiet || true'
+
+      - name: Install the build dependencies
+        run: |
+          brew update
+          brew install qt opencv ccache libusb hidapi libomp python@3.13
+          # Python 3.13 like the externals of Windows: the default Python of Homebrew is
+          # newer and no longer has Py_GetPath, PyWeakref_GetObject, ... used by itom
+          PY="$(brew --prefix python@3.13)/bin/python3.13"
+          "$PY" -m pip install --break-system-packages numpy
+          echo "PYTHON3=$PY" >> "$GITHUB_ENV"
+
+      - name: Cache the compiler results
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: packages-macos
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix opencv)" \
+            -DPython_EXECUTABLE="$PYTHON3" \
+            -DOpenMP_ROOT="$(brew --prefix libomp)" \
+            -DPLUGIN_HidApi=OFF \
+            -DENABLE_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_CORE=ON \
+            -DBUILD_ITOM_PLUGINS=ON \
+            -DBUILD_ITOM_DESIGNERPLUGINS=ON \
+            -DBUILD_WITH_PCL=OFF \
+            -DBUILD_WITH_HELPVIEWER=OFF \
+            -DPLUGIN_PclTools=OFF \
+            -DPLUGIN_FireGrabber=OFF \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache
+
+      - name: Build
+        # -k: build all other targets after an error, to see all errors in one run
+        run: cmake --build build --parallel $(sysctl -n hw.ncpu) -- -k
+
+      - name: Create the package
+        run: |
+          cd build
+          cpack -G DragNDrop
+          ls -l packages
+
+      - name: Mount the disk image and copy itom.app
+        run: |
+          hdiutil attach build/packages/*.dmg -mountpoint /Volumes/itom -nobrowse
+          cp -R /Volumes/itom/itom.app "$RUNNER_TEMP/itom.app"
+          hdiutil detach /Volumes/itom
+
+      - name: List the libraries outside of the bundle
+        run: |
+          # binaries of itom.app that still reference Homebrew libraries instead of the
+          # copies in the bundle (information only)
+          find "$RUNNER_TEMP/itom.app" -type f \( -name '*.dylib' -o -name '*.so' -o -perm -u+x \) |
+          while read -r f; do
+            file -b "$f" | grep -q Mach-O || continue
+            otool -L "$f" | tail -n +2 | grep -E '/(opt/homebrew|usr/local)/' | sed "s|^|${f#$RUNNER_TEMP/}: |"
+          done || true
+          echo "--- OpenMP runtimes in the bundle:"
+          find "$RUNNER_TEMP/itom.app" -name '*omp*.dylib' || true
+          echo "--- OpenMP runtimes loaded at the start of itom:"
+          DYLD_PRINT_LIBRARIES=1 perl -e 'alarm 60; exec @ARGV' "$RUNNER_TEMP/itom.app/Contents/MacOS/itom" 2>&1 |
+            grep -B 12 -E 'lib[gi]?omp[^a-z]|Error #15' | head -n 60 || true
+
+      - name: Smoke test of the installed itom
+        env:
+          ITOM_SMOKE_TEST_RESULT: ${{ github.workspace }}/smoke_test_result.txt
+          ITOM_SMOKE_TEST_EXIT: "1"
+        run: |
+          app="$RUNNER_TEMP/itom.app/Contents/MacOS/itom"
+          ( "$app" "run=${GITHUB_WORKSPACE}/install/tests/package_smoke_test.py" & pid=$!; \
+            for i in $(seq 1 300); do kill -0 $pid 2>/dev/null || break; sleep 1; done; \
+            kill $pid 2>/dev/null || true ) || true
+          cat smoke_test_result.txt || true
+          grep -q "RESULT: OK" smoke_test_result.txt
+
+      - name: Crash report and backtrace of itom
+        if: failure()
+        env:
+          ITOM_SMOKE_TEST_RESULT: ${{ runner.temp }}/smoke_test_result_lldb.txt
+          ITOM_SMOKE_TEST_EXIT: "1"
+        run: |
+          codesign --verify --verbose=2 "$RUNNER_TEMP/itom.app/Contents/MacOS/itom" || true
+          # the crash report of the smoke test (written by ReportCrash with a short delay)
+          sleep 15
+          report=$(ls -t ~/Library/Logs/DiagnosticReports/itom*.ips 2>/dev/null | head -n 1)
+          if [ -n "$report" ]; then
+            echo "--- $report"
+            head -c 60000 "$report"
+          else
+            echo "--- no crash report found"
+          fi
+          # backtrace of all threads with lldb
+          echo "--- lldb"
+          perl -e 'alarm 300; exec @ARGV' lldb --batch \
+            -o "process launch" -k "thread backtrace all" -k "quit 1" \
+            -- "$RUNNER_TEMP/itom.app/Contents/MacOS/itom" \
+            "run=${GITHUB_WORKSPACE}/install/tests/package_smoke_test.py" \
+            "log=$RUNNER_TEMP" 2>&1 | tail -n 400 || true
+          # the log file of itom with the messages of qDebug, qWarning, ...
+          echo "--- itomlog.txt"
+          tail -n 300 "$RUNNER_TEMP/itomlog.txt" || true
+
+      - name: Upload the package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: itom-macos-dmg
+          path: build/packages/*.dmg
+          if-no-files-found: ignore

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    rm -f /usr/bin/itom /usr/share/applications/itom.desktop \
+        /usr/share/icons/hicolor/scalable/apps/itom.svg
+    # files written at runtime (settings, Python caches) are not part of the package
+    rm -f /opt/itom/itomSettings/itom.ini
+    find /opt/itom -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+fi
+exit 0
