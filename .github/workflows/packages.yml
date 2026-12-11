@@ -4,6 +4,9 @@ name: Installation packages
 # with CPack (install/ItomPackaging.cmake):
 #   - Ubuntu: .deb package, installed with apt and tested with install/tests/package_smoke_test.py
 #   - macOS:  .dmg with itom.app, mounted and tested the same way
+#   - Raspberry Pi OS (Debian 13) and NVIDIA Jetson (JetPack 6, Ubuntu 22.04): .deb for arm64,
+#     built in the container of the distribution on an arm64 runner, tested like Ubuntu
+# The private plugins (github.tik.uni-stuttgart.de) are not accessible from GitHub Actions.
 # The Windows setup (NSIS) is built locally, see install/README.md.
 
 on:
@@ -116,6 +119,135 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: itom-ubuntu-deb
+          path: build/packages/*.deb
+          if-no-files-found: ignore
+
+  linux-arm64:
+    # same as the job ubuntu, but on arm64 in the container of the target distribution:
+    #   - raspios: Raspberry Pi OS 13 (64 bit) is based on Debian 13 (trixie)
+    #   - jetson:  NVIDIA Jetson, JetPack 6 is based on Ubuntu 22.04 (Qt 6.2)
+    name: ${{ matrix.title }}, .deb
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: raspios
+            title: Raspberry Pi OS (Debian 13, arm64)
+            image: debian:trixie
+          - target: jetson
+            title: Jetson (Ubuntu 22.04, arm64)
+            image: ubuntu:22.04
+    container:
+      image: ${{ matrix.image }}
+
+    steps:
+      - name: Install git
+        # actions/checkout needs git in the container for a repository with history and tags
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout the public submodules
+        run: |
+          git config --global --add safe.directory '*'
+          git submodule update --init itom plugins designerplugins external
+
+      - name: Fetch the tags of the submodules
+        run: git submodule foreach 'git fetch --tags --force --quiet || true'
+
+      - name: Install the build dependencies
+        run: |
+          # some Qt 6 packages have different names in Debian 13 and Ubuntu 22.04:
+          # install the first available name of every "a|b" group
+          pkgs=""
+          for group in \
+            build-essential cmake ccache dpkg-dev file xvfb xauth \
+            python3-dev python3-numpy libopencv-dev \
+            qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
+            "qt6-svg-dev|libqt6svg6-dev" "libqt6opengl6-dev|qt6-base-dev" \
+            "qt6-5compat-dev|libqt6core5compat6-dev" qt6-webengine-dev \
+            qt6-declarative-dev libgl-dev libglu1-mesa-dev \
+            libusb-1.0-0-dev libhidapi-dev libudev-dev; do
+            for p in $(echo "$group" | tr '|' ' '); do
+              if apt-cache show "$p" > /dev/null 2>&1; then pkgs="$pkgs $p"; break; fi
+            done
+          done
+          echo "packages:$pkgs"
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $pkgs
+
+      - name: Cache the compiler results
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: packages-${{ matrix.target }}
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_EXTERNAL=OFF \
+            -DBUILD_ITOM_CORE=ON \
+            -DBUILD_ITOM_PLUGINS=ON \
+            -DBUILD_ITOM_DESIGNERPLUGINS=ON \
+            -DBUILD_WITH_PCL=OFF \
+            -DBUILD_WITH_HELPVIEWER=OFF \
+            -DPLUGIN_PclTools=OFF \
+            -DPLUGIN_FireGrabber=OFF \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache
+
+      - name: Build
+        run: cmake --build build --parallel $(nproc)
+
+      - name: Create the package
+        run: |
+          cd build
+          cpack -G DEB
+          ls -l packages
+
+      - name: Install the package
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ./build/packages/*.deb
+          ls -l /opt/itom /usr/bin/itom
+
+      - name: Check the libraries of the installation
+        run: |
+          export LD_LIBRARY_PATH=/opt/itom:/opt/itom/lib
+          missing=$(find /opt/itom -type f \( -name 'qitom' -o -name '*.so' -o -name '*.so.*' \) \
+            -exec sh -c 'ldd "$1" | grep "not found" | sed "s|^|$1: |"' _ {} \; || true)
+          if [ -n "$missing" ]; then
+            echo "$missing"
+            exit 1
+          fi
+
+      - name: Smoke test of the installed itom
+        env:
+          ITOM_SMOKE_TEST_RESULT: ${{ github.workspace }}/smoke_test_result.txt
+          ITOM_SMOKE_TEST_EXIT: "1"
+          QT_QPA_PLATFORM: xcb
+        run: |
+          timeout 300 xvfb-run -a itom "run=${GITHUB_WORKSPACE}/install/tests/package_smoke_test.py" || code=$?
+          cat smoke_test_result.txt || true
+          grep -q "RESULT: OK" smoke_test_result.txt
+
+      - name: Uninstall the package
+        run: |
+          apt-get remove -y itom
+          test ! -e /usr/bin/itom
+
+      - name: Upload the package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: itom-${{ matrix.target }}-deb
           path: build/packages/*.deb
           if-no-files-found: ignore
 
