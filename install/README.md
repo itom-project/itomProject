@@ -8,6 +8,7 @@ The installation packages are created with CMake/CPack. The configuration is in
 | -------- | ----------------------- | ---------------------------------------------------------------- |
 | Windows  | NSIS setup (`.exe`)     | itom, Qt runtime and tools, third party DLLs, Python of the build with the packages of `PythonRequirements`, MSVC runtime; optional component SDK |
 | Ubuntu   | `.deb`                  | itom in `/opt/itom`, launcher `/usr/bin/itom`; Qt, OpenCV, Python, numpy are package dependencies |
+| Raspberry Pi OS, Jetson | `.deb` (arm64)  | like Ubuntu                                                       |
 | macOS    | `.dmg` with `itom.app`  | itom with the Qt frameworks (macdeployqt)                         |
 
 The install step does not use `install()` rules of the single targets: it copies the finished
@@ -30,7 +31,14 @@ Requirements:
 - Ubuntu: `dpkg-dev` and `file` (dependencies of the package via `dpkg-shlibdeps`).
 - macOS: `macdeployqt` of the Qt installation.
 
-The GitHub workflow `.github/workflows/packages.yml` builds and tests the Ubuntu and macOS packages.
+The GitHub workflow `.github/workflows/packages.yml` builds, installs and tests the packages for
+Ubuntu, macOS, Raspberry Pi OS (Debian 13, arm64) and NVIDIA Jetson (Ubuntu 22.04, arm64). The
+private plugins are not accessible from GitHub Actions and are not part of these packages.
+
+The plugins that are built by default depend on the platform: the column of the plugin tables
+(`cmake/plugins_options.cmake` of plugins, designerplugins and the private plugins) is detected
+automatically (Windows, macOS, Linux, Raspbian, Jetson) and can be set with the CMake variable
+`ITOM_PLUGIN_PLATFORM`, e.g. when building in a container.
 
 ## Test
 
