@@ -18,3 +18,7 @@
 	path = ITOM_PrivatePlugins
 	url = https://github.tik.uni-stuttgart.de/ito/ITOM_PrivatePlugins.git
 	branch = master
+[submodule "ITOM_PrivateRelease"]
+	path = ITOM_PrivateRelease
+	url = https://github.tik.uni-stuttgart.de/ito/ITOM_PrivateRelease.git
+	branch = master
