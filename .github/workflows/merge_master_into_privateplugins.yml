@@ -1,20 +1,21 @@
-# Merges all changes of master into the branch PrivatePlugins.
+# Merges all changes of master into the private branches PrivatePlugins and PrivateRelease.
 #
-# PrivatePlugins is master plus the private submodules ITOM_PrivatePlugins, ITOM_PrivateMedia
-# and ITOM_PrivateRelease (hosted on github.tik.uni-stuttgart.de). The workflow runs after every
-# push to master and can also be started manually.
+# Both branches are master plus private submodules (hosted on github.tik.uni-stuttgart.de):
+#   PrivatePlugins: ITOM_PrivatePlugins and ITOM_PrivateRelease
+#   PrivateRelease: ITOM_PrivateRelease
+# The workflow runs after every push to master and can also be started manually.
 #
-# If the merge has conflicts (e.g. both branches changed the same lines of .gitmodules), the
-# workflow fails and lists the conflicting files. Then merge manually:
-#   git checkout PrivatePlugins
+# If a merge has conflicts (e.g. both branches changed the same lines of .gitmodules), the
+# job of this branch fails and lists the conflicting files. Then merge manually, e.g.:
+#   git checkout PrivateRelease
 #   git merge master
-#   git push origin PrivatePlugins
+#   git push origin PrivateRelease
 #
 # The default GITHUB_TOKEN must not push commits that change files in .github/workflows. If
 # master changes a workflow, store a personal access token with the scopes "repo" and
 # "workflow" as repository secret MERGE_TOKEN; it is used instead of the GITHUB_TOKEN.
 
-name: Merge master into PrivatePlugins
+name: Merge master into PrivatePlugins and PrivateRelease
 
 on:
   push:
@@ -25,39 +26,45 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: merge-master-into-privateplugins
-  cancel-in-progress: false
-
 jobs:
   merge:
-    name: Merge master into PrivatePlugins
+    name: Merge master into ${{ matrix.branch }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: merge-master-into-${{ matrix.branch }}
+      cancel-in-progress: false
+
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [PrivatePlugins, PrivateRelease]
 
     steps:
-      - name: Checkout PrivatePlugins
+      - name: Checkout ${{ matrix.branch }}
         uses: actions/checkout@v4
         with:
-          ref: PrivatePlugins
+          ref: ${{ matrix.branch }}
           fetch-depth: 0
           # the submodules are not needed for the merge, the private ones are not accessible
           submodules: false
           token: ${{ secrets.MERGE_TOKEN || github.token }}
 
       - name: Merge master
+        env:
+          BRANCH: ${{ matrix.branch }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin master
 
           if git merge-base --is-ancestor origin/master HEAD; then
-            echo "PrivatePlugins already contains all changes of master."
+            echo "$BRANCH already contains all changes of master."
             exit 0
           fi
 
-          if ! git merge --no-ff --no-edit -m "Merge branch 'master' into PrivatePlugins" origin/master; then
-            echo "::error::The merge of master into PrivatePlugins has conflicts, merge manually."
+          if ! git merge --no-ff --no-edit -m "Merge branch 'master' into $BRANCH" origin/master; then
+            echo "::error::The merge of master into $BRANCH has conflicts, merge manually."
             echo "Conflicting files:"
             git diff --name-only --diff-filter=U
             git merge --abort
@@ -65,4 +72,4 @@ jobs:
           fi
 
           git log --oneline -1
-          git push origin HEAD:PrivatePlugins
+          git push origin "HEAD:$BRANCH"
