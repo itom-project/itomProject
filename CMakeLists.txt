@@ -122,6 +122,16 @@ if(BUILD_ITOM_PRIVATEPLUGINS )
     add_subdirectory(ITOM_PrivatePlugins)
 endif(BUILD_ITOM_PRIVATEPLUGINS)
 
+option(BUILD_ITOM_PRIVATERELEASE "Include the private release data (submodule ITOM_PrivateRelease)." OFF)
+if(BUILD_ITOM_PRIVATERELEASE)
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ITOM_PrivateRelease/CMakeLists.txt")
+        message(FATAL_ERROR "BUILD_ITOM_PRIVATERELEASE is ON, but the submodule ITOM_PrivateRelease "
+            "is missing. Run: git submodule update --init ITOM_PrivateRelease")
+    endif()
+    set(CMAKE_FOLDER "ITOM_PrivateRelease")
+    add_subdirectory(ITOM_PrivateRelease)
+endif(BUILD_ITOM_PRIVATERELEASE)
+
 # ---------------------------------------------------------------------------
 # Move the Qt AUTOMOC/AUTOUIC/AUTORCC helper targets (<Target>_autogen and
 # <Target>_autogen_timestamp_deps) into a dedicated solution folder.
