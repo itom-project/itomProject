@@ -14,3 +14,7 @@
 	path = external
 	url = ../external.git
 	branch = master
+[submodule "itom-project.github.io"]
+	path = itom-project.github.io
+	url = ../itom-project.github.io.git
+	branch = master
