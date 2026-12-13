@@ -48,7 +48,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ccache git dpkg-dev file xvfb xauth \
-            python3-dev python3-numpy libopencv-dev \
+            python3-dev python3-numpy libopencv-dev libpcl-dev \
             qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
             libqt6svg6-dev libqt6opengl6-dev qt6-5compat-dev qt6-webengine-dev \
             qt6-declarative-dev libgl-dev libglu1-mesa-dev \
@@ -68,9 +68,7 @@ jobs:
             -DBUILD_ITOM_CORE=ON \
             -DBUILD_ITOM_PLUGINS=ON \
             -DBUILD_ITOM_DESIGNERPLUGINS=ON \
-            -DBUILD_WITH_PCL=OFF \
             -DBUILD_WITH_HELPVIEWER=OFF \
-            -DPLUGIN_PclTools=OFF \
             -DPLUGIN_FireGrabber=OFF \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache
@@ -173,7 +171,7 @@ jobs:
           pkgs=""
           for group in \
             build-essential cmake ccache dpkg-dev file xvfb xauth \
-            python3-dev python3-numpy libopencv-dev \
+            python3-dev python3-numpy libopencv-dev libpcl-dev \
             qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
             "qt6-svg-dev|libqt6svg6-dev" "libqt6opengl6-dev|qt6-base-dev" \
             "qt6-5compat-dev|libqt6core5compat6-dev" qt6-webengine-dev qt6-webengine-dev-tools \
@@ -201,9 +199,7 @@ jobs:
             -DBUILD_ITOM_PLUGINS=ON \
             -DBUILD_ITOM_DESIGNERPLUGINS=ON \
             -DITOM_PLUGIN_PLATFORM=${{ matrix.platform }} \
-            -DBUILD_WITH_PCL=OFF \
             -DBUILD_WITH_HELPVIEWER=OFF \
-            -DPLUGIN_PclTools=OFF \
             -DPLUGIN_FireGrabber=OFF \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache
@@ -278,7 +274,7 @@ jobs:
       - name: Install the build dependencies
         run: |
           brew update
-          brew install qt opencv ccache libusb hidapi libomp python@3.13
+          brew install qt opencv pcl ccache libusb hidapi libomp python@3.13
           # Python 3.13 like the externals of Windows: the default Python of Homebrew is
           # newer and no longer has Py_GetPath, PyWeakref_GetObject, ... used by itom
           PY="$(brew --prefix python@3.13)/bin/python3.13"
@@ -294,7 +290,7 @@ jobs:
         run: |
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix opencv)" \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix opencv);$(brew --prefix pcl);$(brew --prefix vtk)" \
             -DPython_EXECUTABLE="$PYTHON3" \
             -DOpenMP_ROOT="$(brew --prefix libomp)" \
             -DPLUGIN_HidApi=OFF \
@@ -303,9 +299,7 @@ jobs:
             -DBUILD_ITOM_CORE=ON \
             -DBUILD_ITOM_PLUGINS=ON \
             -DBUILD_ITOM_DESIGNERPLUGINS=ON \
-            -DBUILD_WITH_PCL=OFF \
             -DBUILD_WITH_HELPVIEWER=OFF \
-            -DPLUGIN_PclTools=OFF \
             -DPLUGIN_FireGrabber=OFF \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache
