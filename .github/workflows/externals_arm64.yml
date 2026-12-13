@@ -1,0 +1,86 @@
+name: Externals arm64
+
+# Builds the externals (Qt 6 with QtWebEngine, OpenCV, VTK, PCL, Boost, Python, ...) from
+# source for the arm64 targets of packages.yml, such that VTK and PCL use the same Qt 6
+# as itom (the VTK of the distributions is built with Qt 5). The build is split into
+# stages (Qt, QtWebEngine, the remaining externals), every stage is one job of at most
+# 6 hours; the stages pass the installed externals with actions/cache
+# (see externals_arm64_stage.yml). The complete externals are restored by the job
+# linux-arm64 of packages.yml.
+#
+# The first run builds everything (many hours). Later runs only build externals that are
+# not installed yet (e.g. after a version change), or nothing, if the cache of the
+# current external configuration exists.
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - external
+      - .github/workflows/externals_arm64.yml
+      - .github/workflows/externals_arm64_stage.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # never cancel a running build of the externals
+  group: externals-arm64-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  qt:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: raspios
+            image: debian:trixie
+          - target: jetson
+            image: ubuntu:22.04
+    uses: ./.github/workflows/externals_arm64_stage.yml
+    with:
+      target: ${{ matrix.target }}
+      image: ${{ matrix.image }}
+      stage: qt
+      build-target: qt-host
+
+  qtwebengine:
+    name: ${{ matrix.target }}
+    needs: qt
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: raspios
+            image: debian:trixie
+          - target: jetson
+            image: ubuntu:22.04
+    uses: ./.github/workflows/externals_arm64_stage.yml
+    with:
+      target: ${{ matrix.target }}
+      image: ${{ matrix.image }}
+      stage: qtwebengine
+      previous-stage: qt
+      build-target: qtwebengine-host
+
+  rest:
+    name: ${{ matrix.target }}
+    needs: qtwebengine
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: raspios
+            image: debian:trixie
+          - target: jetson
+            image: ubuntu:22.04
+    uses: ./.github/workflows/externals_arm64_stage.yml
+    with:
+      target: ${{ matrix.target }}
+      image: ${{ matrix.image }}
+      stage: all
+      previous-stage: qtwebengine
