@@ -56,11 +56,16 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # the top level CMakeLists.txt determines the version with "git describe"
+          fetch-depth: 0
 
-      - name: Checkout the external submodule
+      - name: Checkout the submodules external and itom
+        # itom: itom/cmake/VersionFromGit.cmake is used by the top level CMakeLists.txt
         run: |
           git config --global --add safe.directory '*'
-          git submodule update --init external
+          git submodule update --init external itom
+          git submodule foreach 'git fetch --tags --force --quiet || true'
 
       - name: Cache keys
         id: keys
