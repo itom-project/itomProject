@@ -121,8 +121,9 @@ jobs:
           if [ -n "${{ inputs.build-target }}" ]; then
             target="--target ${{ inputs.build-target }}"
           fi
-          # 4 cores and 16 GB RAM: 4 parallel jobs (QtWebEngine needs 2-4 GB per job)
-          external/script/build_externals_ubuntu.sh --allow-root --install-deps -j 4 \
+          # all cores; Qt and QtWebEngine limit their jobs by the RAM themselves
+          # (ubuntu-24.04-arm: 4 cores, 16 GB RAM -> 4 jobs)
+          external/script/build_externals_ubuntu.sh --allow-root --install-deps -j "$(nproc)" \
             -b build-externals $target \
             -DEXTERNAL_CLEAN_BUILD=3 -DEXTERNAL_DOWNLOAD_PREBUILT=OFF
           df -h .
