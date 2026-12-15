@@ -15,6 +15,9 @@ set(ITOM_SEARCH_DIRS "@ITOM_PACKAGE_SEARCH_DIRS@")
 set(ITOM_DEPLOYQT "@ITOM_PACKAGE_DEPLOYQT@")
 set(ITOM_QT_PREFIX "@ITOM_PACKAGE_QT_PREFIX@")
 set(ITOM_PYTHON_DIR "@ITOM_PACKAGE_PYTHON_DIR@")
+set(ITOM_BUNDLE_QT "@ITOM_PACKAGE_BUNDLE_QT@")
+set(ITOM_PYTHON_PACKAGES "@ITOM_PACKAGE_PYTHON_PACKAGES@")
+set(ITOM_PACKAGING_DIR "@ITOM_PACKAGING_DIR@")
 set(ITOM_WORK_DIR "@CMAKE_BINARY_DIR@/packaging")
 if(NOT "@ITOM_PACKAGE_DEPENDENCY_TOOL@" STREQUAL "")
     # Windows: dumpbin of MSVC (Linux/macOS: objdump/otool are found automatically)
@@ -253,12 +256,89 @@ elseif(ITOM_PLATFORM STREQUAL "linux")
     endforeach()
     file(INSTALL "${ITOM_APP_DIR}/itomSettings/itomDefault.ini" DESTINATION "${_dest}/itomSettings")
 
+    # Qt of the externals (not of the distribution): Qt plugins, QtWebEngine and
+    # translations. qt.conf next to qitom points Qt to these folders. The plugin folder
+    # is qtplugins, since plugins is the folder of the itom plugins.
+    if(ITOM_BUNDLE_QT)
+        message(STATUS "Installing: Qt runtime of ${ITOM_QT_PREFIX} to ${_dest}")
+        foreach(_qt_plugin_dir platforms platforminputcontexts platformthemes xcbglintegrations
+                egldeviceintegrations wayland-decoration-client
+                wayland-graphics-integration-client
+                wayland-shell-integration imageformats iconengines generic tls styles
+                printsupport sqldrivers networkinformation)
+            if(IS_DIRECTORY "${ITOM_QT_PREFIX}/plugins/${_qt_plugin_dir}")
+                itom_install_tree("${ITOM_QT_PREFIX}/plugins/${_qt_plugin_dir}"
+                    "${_dest}/qtplugins/${_qt_plugin_dir}")
+            endif()
+        endforeach()
+        if(EXISTS "${ITOM_QT_PREFIX}/libexec/QtWebEngineProcess")
+            file(INSTALL "${ITOM_QT_PREFIX}/libexec/QtWebEngineProcess"
+                DESTINATION "${_dest}/libexec" USE_SOURCE_PERMISSIONS MESSAGE_LAZY)
+        endif()
+        if(IS_DIRECTORY "${ITOM_QT_PREFIX}/resources")
+            file(INSTALL "${ITOM_QT_PREFIX}/resources" DESTINATION "${_dest}" MESSAGE_NEVER)
+        endif()
+        if(IS_DIRECTORY "${ITOM_QT_PREFIX}/translations")
+            file(INSTALL "${ITOM_QT_PREFIX}/translations/" DESTINATION "${_dest}/qttranslations"
+                MESSAGE_NEVER)
+        endif()
+        file(WRITE "${_dest}/qt.conf"
+            "[Paths]\nPrefix=.\nLibraries=lib\nPlugins=qtplugins\nLibraryExecutables=libexec\n"
+            "Data=.\nTranslations=qttranslations\n")
+    endif()
+
+    # Python of the externals (not of the distribution): standard library in
+    # python3/lib/python3.X and the packages of requirementsMandatory.txt (with their
+    # requirements) from the site-packages of the build
+    if(ITOM_PYTHON_DIR)
+        file(GLOB _py_stdlib LIST_DIRECTORIES true "${ITOM_PYTHON_DIR}/lib/python3.*")
+        list(FILTER _py_stdlib INCLUDE REGEX "/python3\\.[0-9]+$")
+        if(NOT _py_stdlib)
+            message(FATAL_ERROR "itom install: no standard library in ${ITOM_PYTHON_DIR}/lib")
+        endif()
+        list(GET _py_stdlib 0 _py_stdlib)
+        get_filename_component(_py_name "${_py_stdlib}" NAME)
+        message(STATUS "Installing: Python ${ITOM_PYTHON_DIR} to ${_dest}/python3")
+        file(INSTALL "${_py_stdlib}" DESTINATION "${_dest}/python3/lib" MESSAGE_NEVER
+            PATTERN "__pycache__" EXCLUDE PATTERN "site-packages" EXCLUDE
+            PATTERN "test" EXCLUDE PATTERN "idlelib" EXCLUDE PATTERN "config-*" EXCLUDE)
+        file(GLOB _py_exes "${ITOM_PYTHON_DIR}/bin/python3*")
+        list(FILTER _py_exes INCLUDE REGEX "/python3(\\.[0-9]+)?$")
+        if(_py_exes)
+            file(INSTALL ${_py_exes} DESTINATION "${_dest}/python3/bin" USE_SOURCE_PERMISSIONS
+                MESSAGE_LAZY)
+        endif()
+        # bin/python3 finds libpython in $ORIGIN/../lib
+        file(GLOB _py_libs "${ITOM_PYTHON_DIR}/lib/libpython3*.so*")
+        if(_py_libs)
+            file(INSTALL ${_py_libs} DESTINATION "${_dest}/python3/lib" MESSAGE_LAZY)
+        endif()
+        if(ITOM_PYTHON_PACKAGES)
+            set(_old_ld_path "$ENV{LD_LIBRARY_PATH}")
+            set(ENV{LD_LIBRARY_PATH} "${ITOM_PYTHON_DIR}/lib:${_old_ld_path}")
+            execute_process(
+                COMMAND "${ITOM_PYTHON_DIR}/bin/python3" -I
+                    "${ITOM_PACKAGING_DIR}/linux/copy_site_packages.py"
+                    "${_dest}/python3/lib/${_py_name}/site-packages" ${ITOM_PYTHON_PACKAGES}
+                RESULT_VARIABLE _res)
+            set(ENV{LD_LIBRARY_PATH} "${_old_ld_path}")
+            if(NOT _res EQUAL 0)
+                message(FATAL_ERROR "itom install: copying the Python packages failed.")
+            endif()
+        endif()
+    endif()
+
     # libraries outside of the system folders (e.g. externals of itomProject/3rdParty)
     # are bundled in <dest>/lib. The dependencies are determined with ldd (recursive,
     # resolved like by the loader); file(GET_RUNTIME_DEPENDENCIES) aborted with
     # "file unknown error" on Ubuntu without naming the reason.
     file(GLOB_RECURSE _candidates LIST_DIRECTORIES false "${_dest}/*.so" "${_dest}/*.so.*")
     set(_bins "${_dest}/qitom")
+    foreach(_exe "${_dest}/libexec/QtWebEngineProcess" "${_dest}/python3/bin/python3")
+        if(EXISTS "${_exe}")
+            list(APPEND _bins "${_exe}")
+        endif()
+    endforeach()
     foreach(_f IN LISTS _candidates)
         if(IS_SYMLINK "${_f}")
             continue()
@@ -268,7 +348,7 @@ elseif(ITOM_PLATFORM STREQUAL "linux")
             list(APPEND _bins "${_f}")
         endif()
     endforeach()
-    set(_ld_dirs "${_dest}" "${_dest}/lib" ${ITOM_SEARCH_DIRS})
+    set(_ld_dirs "${_dest}" "${_dest}/lib" "${_dest}/python3/lib" ${ITOM_SEARCH_DIRS})
     list(JOIN _ld_dirs ":" _ld_path)
     set(_old_ld_path "$ENV{LD_LIBRARY_PATH}")
     set(ENV{LD_LIBRARY_PATH} "${_ld_path}:${_old_ld_path}")

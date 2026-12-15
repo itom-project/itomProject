@@ -58,6 +58,10 @@ set_property(GLOBAL PROPERTY PREDEFINED_TARGETS_FOLDER "CMakePredefinedTargets")
 option(ENABLE_ITOM_EXTERNAL "Enable the the itom external dependencies." ON)
 option(BUILD_ITOM_EXTERNAL "Build with the itom external dependencies." ON)
 
+# ITOM_SETUP_RELEASE (Windows x64): complete release with the script
+# <build>/itom_setup_release.cmake, forces the options of a release (see the file)
+include(install/release/ItomSetupRelease.cmake)
+
 
 list(APPEND CMAKE_MODULE_PATH
     "${CMAKE_CURRENT_LIST_DIR}/cmake"
@@ -89,6 +93,7 @@ if(ENABLE_ITOM_EXTERNAL)
             find_package(Qt6 COMPONENTS Core REQUIRED)
             qt_standard_project_setup()
         endif()
+        itom_setup_release_externals_state("${EXTERNAL_FLAG_BUILD_COMPLETE}")
         if(NOT EXTERNAL_FLAG_BUILD_COMPLETE)
             return()
         endif(NOT EXTERNAL_FLAG_BUILD_COMPLETE)

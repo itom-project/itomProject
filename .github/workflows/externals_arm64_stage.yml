@@ -1,0 +1,155 @@
+name: Externals arm64 (stage)
+
+# One stage of the workflow externals_arm64.yml: builds a part of the externals
+# (external/script/build_externals_ubuntu.sh) in the container of the target distribution
+# on an arm64 runner. The installed externals (3rdParty) are passed from stage to stage
+# with actions/cache:
+#   - before:  cache of the previous stage, else the last complete externals of this target
+#              (externals that are already installed are not built again)
+#   - after:   cache of this stage; the last stage saves the complete externals
+#              (key externals-<target>-<hash>, restored by the job linux-arm64 of packages.yml)
+# If the complete externals of the current hash exist, the stage does nothing.
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: "name of the target, e.g. raspios"
+        required: true
+        type: string
+      image:
+        description: "container image of the target distribution, e.g. debian:trixie"
+        required: true
+        type: string
+      stage:
+        description: "name of this stage, e.g. qt"
+        required: true
+        type: string
+      previous-stage:
+        description: "name of the previous stage (empty for the first stage)"
+        required: false
+        default: ""
+        type: string
+      build-target:
+        description: "build target of the externals (empty: all externals, last stage)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ inputs.stage }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    container:
+      image: ${{ inputs.image }}
+
+    steps:
+      - name: Install the basic tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates zstd xz-utils python3 python3-venv
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # the top level CMakeLists.txt determines the version with "git describe"
+          fetch-depth: 0
+
+      - name: Checkout the submodules external and itom
+        # itom: itom/cmake/VersionFromGit.cmake is used by the top level CMakeLists.txt
+        run: |
+          git config --global --add safe.directory '*'
+          git submodule update --init external itom
+          git submodule foreach 'git fetch --tags --force --quiet || true'
+
+      - name: Cache keys
+        id: keys
+        run: |
+          hash="${{ hashFiles('external/CMakeLists.txt', 'external/external_setup.cmake', 'external/cmake/**', 'external/script/**') }}"
+          echo "final=externals-${{ inputs.target }}-${hash}" >> "$GITHUB_OUTPUT"
+          echo "stage=externals-stage-${{ inputs.target }}-${hash}-${{ inputs.stage }}" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ inputs.previous-stage }}" ]; then
+            echo "previous=externals-stage-${{ inputs.target }}-${hash}-${{ inputs.previous-stage }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "previous=externals-${{ inputs.target }}-${hash}-none" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check for the complete externals
+        id: final
+        uses: actions/cache/restore@v4
+        with:
+          path: 3rdParty
+          key: ${{ steps.keys.outputs.final }}
+          lookup-only: true
+
+      - name: Restore the externals of the previous stage
+        if: steps.final.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: 3rdParty
+          key: ${{ steps.keys.outputs.previous }}
+          restore-keys: |
+            externals-${{ inputs.target }}-
+
+      - name: Install CMake 4 and Node.js
+        # QtWebEngine requires Node.js >= 20 (Ubuntu 22.04: 12), Qt 6.12 a recent CMake
+        # (Ubuntu 22.04: 3.22). CMake is installed in a venv, only cmake/ctest/cpack are
+        # linked to /usr/local/bin (the python3 of the venv must not be found).
+        if: steps.final.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv /opt/cmake-venv
+          /opt/cmake-venv/bin/pip install --quiet "cmake>=4.1"
+          ln -sf /opt/cmake-venv/bin/cmake /opt/cmake-venv/bin/ctest /opt/cmake-venv/bin/cpack /usr/local/bin/
+          cmake --version
+
+      - name: Setup Node.js
+        if: steps.final.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build the externals
+        if: steps.final.outputs.cache-hit != 'true'
+        run: |
+          df -h .
+          target=""
+          if [ -n "${{ inputs.build-target }}" ]; then
+            target="--target ${{ inputs.build-target }}"
+          fi
+          # all cores; Qt and QtWebEngine limit their jobs by the RAM themselves
+          # (ubuntu-24.04-arm: 4 cores, 16 GB RAM -> 4 jobs)
+          external/script/build_externals_ubuntu.sh --allow-root --install-deps -j "$(nproc)" \
+            -b build-externals $target \
+            -DEXTERNAL_CLEAN_BUILD=3 -DEXTERNAL_DOWNLOAD_PREBUILT=OFF
+          df -h .
+          du -sh 3rdParty/*
+
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: externals-${{ inputs.target }}-${{ inputs.stage }}-logs
+          path: |
+            build-externals/external-logs
+            build-externals/external/**/*-err.log
+            build-externals/external/**/*-out.log
+          if-no-files-found: ignore
+
+      - name: Save the externals of this stage
+        if: steps.final.outputs.cache-hit != 'true' && inputs.build-target != ''
+        uses: actions/cache/save@v4
+        with:
+          path: 3rdParty
+          key: ${{ steps.keys.outputs.stage }}
+
+      - name: Save the complete externals
+        if: steps.final.outputs.cache-hit != 'true' && inputs.build-target == ''
+        uses: actions/cache/save@v4
+        with:
+          path: 3rdParty
+          key: ${{ steps.keys.outputs.final }}

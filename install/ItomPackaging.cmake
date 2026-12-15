@@ -173,6 +173,30 @@ endif()
 set(ITOM_PACKAGE_PYTHON_WHEELS_DIR "${ITOM_PACKAGING_DIR}/PythonRequirements" CACHE PATH
     "Folder with requirementsMandatory.txt and the Python wheels for the Windows setup.")
 
+# Linux with the externals of itomProject/3rdParty (Qt and Python are not the ones of the
+# distribution): Qt (plugins, QtWebEngine) and Python (standard library and the packages
+# of requirementsMandatory.txt) are shipped with itom. Qt is found by qt.conf, Python
+# in the subfolder python3 (see PythonEngine::pythonSetup).
+set(ITOM_PACKAGE_BUNDLE_QT OFF)
+set(ITOM_PACKAGE_PYTHON_PACKAGES "")
+if(NOT WIN32 AND NOT APPLE)
+    if(ITOM_PACKAGE_QT_PREFIX AND NOT ITOM_PACKAGE_QT_PREFIX MATCHES "^/usr(/|$)")
+        set(ITOM_PACKAGE_BUNDLE_QT ON)
+    endif()
+    if(Python_EXECUTABLE AND NOT Python_EXECUTABLE MATCHES "^/usr/")
+        get_filename_component(_py_bin "${Python_EXECUTABLE}" DIRECTORY)
+        get_filename_component(ITOM_PACKAGE_PYTHON_DIR "${_py_bin}" DIRECTORY)
+        if(EXISTS "${ITOM_PACKAGE_PYTHON_WHEELS_DIR}/requirementsMandatory.txt")
+            file(STRINGS "${ITOM_PACKAGE_PYTHON_WHEELS_DIR}/requirementsMandatory.txt" _reqs)
+            foreach(_req IN LISTS _reqs)
+                if(_req MATCHES "^[ \t]*([A-Za-z0-9][A-Za-z0-9._-]*)")
+                    list(APPEND ITOM_PACKAGE_PYTHON_PACKAGES "${CMAKE_MATCH_1}")
+                endif()
+            endforeach()
+        endif()
+    endif()
+endif()
+
 # ---------------------------------------------------------------------------------------
 # install rules
 # ---------------------------------------------------------------------------------------
@@ -273,10 +297,20 @@ else()
     # shared library dependencies (Qt, OpenCV, Python, ...) are determined by dpkg-shlibdeps
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
     # itom's own libraries (relative to the staging folder, where dpkg-shlibdeps runs)
-    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS_PRIVATE_DIRS "opt/itom;opt/itom/lib;opt/itom/designer")
-    set(CPACK_DEBIAN_PACKAGE_DEPENDS "python3, python3-numpy")
-    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS
-        "python3-pip, python3-jedi, python3-flake8, black, qt6-tools-dev-tools, designer-qt6")
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS_PRIVATE_DIRS
+        "opt/itom;opt/itom/lib;opt/itom/designer;opt/itom/python3/lib")
+    if(ITOM_PACKAGE_PYTHON_DIR)
+        # Python is shipped in opt/itom/python3
+        set(CPACK_DEBIAN_PACKAGE_DEPENDS "")
+    else()
+        set(CPACK_DEBIAN_PACKAGE_DEPENDS "python3, python3-numpy")
+    endif()
+    if(ITOM_PACKAGE_BUNDLE_QT)
+        set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "")
+    else()
+        set(CPACK_DEBIAN_PACKAGE_RECOMMENDS
+            "python3-pip, python3-jedi, python3-flake8, black, qt6-tools-dev-tools, designer-qt6")
+    endif()
     set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA
         "${ITOM_PACKAGING_DIR}/linux/postinst;${ITOM_PACKAGING_DIR}/linux/prerm")
     set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION ON)
