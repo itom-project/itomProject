@@ -461,7 +461,8 @@ elseif(ITOM_PLATFORM STREQUAL "macos")
                             continue()
                         endif()
                         set(_name "${_rest}")
-                    elseif(_d MATCHES "^/(opt/homebrew|usr/local)/")
+                    elseif(_d MATCHES "^/" AND NOT _d MATCHES "^/(usr/lib|System)/")
+                        # Homebrew, the externals of itomProject/3rdParty (e.g. libpython)
                         if(_d MATCHES "/([^/]+\\.framework/.+)$")
                             set(_rest "${CMAKE_MATCH_1}")
                             if(EXISTS "${_fw}/${_rest}")
@@ -554,6 +555,40 @@ elseif(ITOM_PLATFORM STREQUAL "macos")
     itom_install_top_files("${ITOM_APP_DIR}" "${_macos}"
         "*.rcc" "itoDebugger.py" "itoFunctions.py" "COPYING.txt")
 
+    # Python of the externals in Contents/MacOS/python3 (found by PythonEngine::pythonSetup):
+    # standard library in python3/lib/python3.X and the packages of
+    # requirementsMandatory.txt (with their requirements) from the site-packages of the
+    # build. libpython is bundled in Contents/Frameworks by itom_macos_fix_bundle.
+    if(ITOM_PYTHON_DIR)
+        file(GLOB _py_stdlib LIST_DIRECTORIES true "${ITOM_PYTHON_DIR}/lib/python3.*")
+        list(FILTER _py_stdlib INCLUDE REGEX "/python3\\.[0-9]+$")
+        if(NOT _py_stdlib)
+            message(FATAL_ERROR "itom install: no standard library in ${ITOM_PYTHON_DIR}/lib")
+        endif()
+        list(GET _py_stdlib 0 _py_stdlib)
+        get_filename_component(_py_name "${_py_stdlib}" NAME)
+        message(STATUS "Installing: Python ${ITOM_PYTHON_DIR} to ${_macos}/python3")
+        file(INSTALL "${_py_stdlib}" DESTINATION "${_macos}/python3/lib" MESSAGE_NEVER
+            PATTERN "__pycache__" EXCLUDE PATTERN "site-packages" EXCLUDE
+            PATTERN "test" EXCLUDE PATTERN "idlelib" EXCLUDE PATTERN "config-*" EXCLUDE)
+        file(GLOB _py_exes "${ITOM_PYTHON_DIR}/bin/python3*")
+        list(FILTER _py_exes INCLUDE REGEX "/python3(\\.[0-9]+)?$")
+        if(_py_exes)
+            file(INSTALL ${_py_exes} DESTINATION "${_macos}/python3/bin" USE_SOURCE_PERMISSIONS
+                MESSAGE_LAZY)
+        endif()
+        if(ITOM_PYTHON_PACKAGES)
+            execute_process(
+                COMMAND "${ITOM_PYTHON_DIR}/bin/python3" -I
+                    "${ITOM_PACKAGING_DIR}/linux/copy_site_packages.py"
+                    "${_macos}/python3/lib/${_py_name}/site-packages" ${ITOM_PYTHON_PACKAGES}
+                RESULT_VARIABLE _res)
+            if(NOT _res EQUAL 0)
+                message(FATAL_ERROR "itom install: copying the Python packages failed.")
+            endif()
+        endif()
+    endif()
+
     if(ITOM_DEPLOYQT)
         # all plugins, designer plugins and the libraries of itom (dataobject, commonLib, ...
         # below Contents/MacOS, e.g. SDK/lib/<platform>) are additional binaries of the
@@ -561,6 +596,8 @@ elseif(ITOM_PLATFORM STREQUAL "macos")
         # otherwise a library is loaded twice (OMP: Error #15)
         file(GLOB_RECURSE _plugins LIST_DIRECTORIES false
             "${_macos}/*.dylib" "${_macos}/*.so")
+        # the extension modules of the bundled Python are handled by itom_macos_fix_bundle
+        list(FILTER _plugins EXCLUDE REGEX "/Contents/MacOS/python3/")
         set(_exe_args "")
         foreach(_p IN LISTS _plugins)
             list(APPEND _exe_args "-executable=${_p}")
