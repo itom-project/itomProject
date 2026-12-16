@@ -9,7 +9,7 @@ The installation packages are created with CMake/CPack. The configuration is in
 | Windows  | NSIS setup (`.exe`)     | itom, Qt runtime and tools, third party DLLs, Python of the build with the packages of `PythonRequirements`, MSVC runtime; optional component SDK |
 | Ubuntu   | `.deb`                  | itom in `/opt/itom`, launcher `/usr/bin/itom`; Qt, OpenCV, Python, numpy are package dependencies |
 | Raspberry Pi OS, Jetson | `.deb` (arm64)  | like Ubuntu                                                       |
-| macOS    | `.dmg` with `itom.app`  | itom with the Qt frameworks (macdeployqt)                         |
+| macOS    | `.dmg` with `itom.app`  | itom with the Qt frameworks (macdeployqt) and the Python of the externals with the packages of `PythonRequirements` (in `itom.app/Contents/MacOS/python3`) |
 
 The install step does not use `install()` rules of the single targets: it copies the finished
 itom folder of the build (`<build>/itom`, Release files only) and adds the runtime dependencies.
@@ -21,6 +21,7 @@ Build itom, the plugins and the designer plugins in **Release**, then:
 ```shell
 cd <build>
 cpack -C Release                       # creates <build>/packages/itom-<version>-<platform>.*
+                                       # <version>: version of the itom tag, e.g. 5.0.0-dev
 cmake --install . --config Release --prefix <folder>   # installation without package
 ```
 

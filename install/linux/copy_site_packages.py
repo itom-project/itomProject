@@ -1,6 +1,6 @@
 """Copy Python packages and their dependencies to another site-packages folder.
 
-Used by the Linux install script of itom (install/cmake/itom_install.cmake.in), if itom
+Used by the Linux and macOS install script of itom (install/cmake/itom_install.cmake.in), if itom
 is built with the Python of the externals (itomProject/3rdParty). It is executed with
 this Python and copies the given distributions, including all their (non optional)
 requirements, from its site-packages to the site-packages folder of the package.
