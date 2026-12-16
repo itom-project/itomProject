@@ -521,10 +521,14 @@ elseif(ITOM_PLATFORM STREQUAL "macos")
             if(_f STREQUAL "${_app}/Contents/MacOS/itom")
                 # codesign signs the main executable together with the bundle and fails at
                 # the non-code files in Contents/MacOS (styles, translation, ...): sign a copy
-                # outside of the bundle, the executable then has a valid standalone signature
+                # outside of the bundle, the executable then has a valid standalone signature.
+                # It must be linker-signed (like the signature of the linker): for a plain ad
+                # hoc signature of the main executable, macOS expects sealed resources of the
+                # bundle and an app started by the Finder / open hangs in _dyld_start.
                 set(_tmp "${_app}/../itom_codesign.tmp")
                 execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${_f}" "${_tmp}")
-                execute_process(COMMAND codesign --force --sign - "${_tmp}"
+                execute_process(
+                    COMMAND codesign --force --sign - --identifier itom -o linker-signed "${_tmp}"
                     RESULT_VARIABLE _res OUTPUT_QUIET ERROR_QUIET)
                 if(_res EQUAL 0)
                     execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${_tmp}" "${_f}")
