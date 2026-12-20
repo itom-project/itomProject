@@ -143,7 +143,7 @@ def main():
 
     with open(status_file, encoding="utf-8") as f:
         status = json.load(f)
-    print("\n%s: %s - %s" % (args.task, "OK" if status.get("ok") else "FAILED", status.get("message")))
+    print("\n{}: {} - {}".format(args.task, "OK" if status.get("ok") else "FAILED", status.get("message")))
     return 0 if status.get("ok") else 1
 
 

@@ -51,7 +51,7 @@ class _UiProxy:
         return getattr(_itom.ui, name)
 
     def _note(self, name, args):
-        log.write("[release] dialog %s %r answered automatically\n" % (name, args[:2]))
+        log.write(f"[release] dialog {name} {args[:2]!r} answered automatically\n")
 
     def msgQuestion(self, *args, **kwds):
         self._note("msgQuestion", args)
@@ -243,8 +243,8 @@ except BaseException:
 finally:
     sys.stdout, sys.stderr = orig_stdout, orig_stderr
     os.chdir(orig_cwd)
-    message = "%s (%.0f s)" % (message.strip(), time.time() - t0)
-    log.write("[release] %s: %s - %s\n" % (TASK, "OK" if ok else "FAILED", message))
+    message = f"{message.strip()} ({time.time() - t0:.0f} s)"
+    log.write("[release] {}: {} - {}\n".format(TASK, "OK" if ok else "FAILED", message))
     log.close()
     with open(STATUS_FILE, "w", encoding="utf-8") as f:
         json.dump({"task": TASK, "ok": bool(ok), "message": message}, f, indent=2)

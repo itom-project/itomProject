@@ -152,5 +152,3 @@ It is allowed to use compiler pre-processors to exclude features if a specific, 
 3rd party library does not support this feature.
 
 The C++ standard is C++17 (required by Qt6).
-
-
