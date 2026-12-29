@@ -47,6 +47,16 @@ endif()
 if(NOT ITOM_PACKAGE_VERSION)
     set(ITOM_PACKAGE_VERSION "0.0.0")
 endif()
+# full version of the git tag with its identifiers (tag v5.0.0-dev: 5.0.0-dev), used for
+# the package file name and the displayed names. CPACK_PACKAGE_VERSION stays numeric.
+set(ITOM_PACKAGE_VERSION_FULL "${ITOM_PACKAGE_VERSION}")
+if(BUILD_ITOM_CORE AND EXISTS "${CMAKE_SOURCE_DIR}/itom/CMakeLists.txt")
+    get_directory_property(_identifiers DIRECTORY "${CMAKE_SOURCE_DIR}/itom"
+        DEFINITION itom_VERSION_IDENTIFIERS)
+    if(_identifiers)
+        set(ITOM_PACKAGE_VERSION_FULL "${ITOM_PACKAGE_VERSION}-${_identifiers}")
+    endif()
+endif()
 
 set(CPACK_PACKAGE_NAME "itom")
 set(CPACK_PACKAGE_VENDOR "Institut fuer Technische Optik (ITO), University of Stuttgart")
@@ -81,7 +91,7 @@ else()
     set(ITOM_PACKAGE_PLATFORM "linux")
     set(_platform "linux-${CMAKE_SYSTEM_PROCESSOR}")
 endif()
-set(CPACK_PACKAGE_FILE_NAME "itom-${ITOM_PACKAGE_VERSION}-${_platform}")
+set(CPACK_PACKAGE_FILE_NAME "itom-${ITOM_PACKAGE_VERSION_FULL}-${_platform}")
 
 # ---------------------------------------------------------------------------------------
 # folders with third party runtime libraries (Windows: DLL folders) that are bundled
@@ -177,13 +187,18 @@ set(ITOM_PACKAGE_PYTHON_WHEELS_DIR "${ITOM_PACKAGING_DIR}/PythonRequirements" CA
 # distribution): Qt (plugins, QtWebEngine) and Python (standard library and the packages
 # of requirementsMandatory.txt) are shipped with itom. Qt is found by qt.conf, Python
 # in the subfolder python3 (see PythonEngine::pythonSetup).
+#
+# macOS: the Python of the externals is shipped in itom.app/Contents/MacOS/python3 (same
+# layout as on Linux); a system or Homebrew Python is not bundled.
 set(ITOM_PACKAGE_BUNDLE_QT OFF)
 set(ITOM_PACKAGE_PYTHON_PACKAGES "")
-if(NOT WIN32 AND NOT APPLE)
-    if(ITOM_PACKAGE_QT_PREFIX AND NOT ITOM_PACKAGE_QT_PREFIX MATCHES "^/usr(/|$)")
+if(NOT WIN32)
+    if(NOT APPLE AND ITOM_PACKAGE_QT_PREFIX AND NOT ITOM_PACKAGE_QT_PREFIX MATCHES "^/usr(/|$)")
         set(ITOM_PACKAGE_BUNDLE_QT ON)
     endif()
-    if(Python_EXECUTABLE AND NOT Python_EXECUTABLE MATCHES "^/usr/")
+    if(Python_EXECUTABLE AND NOT Python_EXECUTABLE MATCHES "^/usr/"
+        AND NOT Python_EXECUTABLE MATCHES "^/(opt/homebrew|usr/local)/"
+        AND NOT Python_EXECUTABLE MATCHES "\\.framework/")
         get_filename_component(_py_bin "${Python_EXECUTABLE}" DIRECTORY)
         get_filename_component(ITOM_PACKAGE_PYTHON_DIR "${_py_bin}" DIRECTORY)
         if(EXISTS "${ITOM_PACKAGE_PYTHON_WHEELS_DIR}/requirementsMandatory.txt")
@@ -243,11 +258,11 @@ endif()
 # ---------------------------------------------------------------------------------------
 if(WIN32)
     set(CPACK_GENERATOR "NSIS")
-    set(CPACK_PACKAGE_INSTALL_DIRECTORY "itom (x64) ${ITOM_PACKAGE_VERSION}")
-    set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "itom (x64) ${ITOM_PACKAGE_VERSION}")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "itom (x64) ${ITOM_PACKAGE_VERSION_FULL}")
+    set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "itom (x64) ${ITOM_PACKAGE_VERSION_FULL}")
     set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES64")
-    set(CPACK_NSIS_DISPLAY_NAME "itom (x64) ${ITOM_PACKAGE_VERSION}")
-    set(CPACK_NSIS_PACKAGE_NAME "itom (x64) ${ITOM_PACKAGE_VERSION}")
+    set(CPACK_NSIS_DISPLAY_NAME "itom (x64) ${ITOM_PACKAGE_VERSION_FULL}")
+    set(CPACK_NSIS_PACKAGE_NAME "itom (x64) ${ITOM_PACKAGE_VERSION_FULL}")
     set(CPACK_NSIS_MUI_ICON "${CMAKE_SOURCE_DIR}/itom/Qitom/appicon/windows/itomicon.ico")
     set(CPACK_NSIS_MUI_UNIICON "${CMAKE_SOURCE_DIR}/itom/Qitom/appicon/windows/itomicon.ico")
     set(CPACK_NSIS_INSTALLED_ICON_NAME "qitom.exe")
@@ -255,7 +270,7 @@ if(WIN32)
     set(CPACK_NSIS_HELP_LINK "${CPACK_PACKAGE_HOMEPAGE_URL}")
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
     set(CPACK_NSIS_MANIFEST_DPI_AWARE ON)
-    set(CPACK_NSIS_BRANDING_TEXT "itom ${ITOM_PACKAGE_VERSION}")
+    set(CPACK_NSIS_BRANDING_TEXT "itom ${ITOM_PACKAGE_VERSION_FULL}")
     set(CPACK_NSIS_EXECUTABLES_DIRECTORY ".")
     set(CPACK_PACKAGE_EXECUTABLES "qitom" "itom")
     set(CPACK_CREATE_DESKTOP_LINKS "qitom")
@@ -285,7 +300,7 @@ if(WIN32)
 ]=])
 elseif(APPLE)
     set(CPACK_GENERATOR "DragNDrop")
-    set(CPACK_DMG_VOLUME_NAME "itom ${ITOM_PACKAGE_VERSION}")
+    set(CPACK_DMG_VOLUME_NAME "itom ${ITOM_PACKAGE_VERSION_FULL}")
     set(CPACK_PACKAGE_ICON "${CMAKE_SOURCE_DIR}/itom/Qitom/appicon/osx/itomicon.icns")
     set(CPACK_DMG_FORMAT "UDBZ")
 else()

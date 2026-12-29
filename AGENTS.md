@@ -15,6 +15,7 @@ lives in git **submodules**:
 | `plugins`          | Hardware and algorithm plugins (`DummyGrabber`, `DummyMotor`, `BasicFilters`, ...) |
 | `designerplugins`  | Qt Designer widgets / plot plugins (`itom1DQwtPlot`, `itom2DQwtPlot`, ...) |
 | `external`         | CMake superbuild of the third party dependencies (Qt, OpenCV, VTK, PCL, Boost, ...), built from source (`ENABLE_ITOM_EXTERNAL`, `BUILD_ITOM_EXTERNAL`) |
+| `archive`          | Archived plugins that are no longer supported (e.g. `DslrRemote`), only built with `BUILD_ITOM_ARCHIVE=ON` |
 
 Each submodule is an **independent git repository**. A change that belongs to a
 submodule must be committed *inside* that submodule; the superproject only records the
@@ -47,6 +48,7 @@ Relevant top-level options (see `CMakeLists.txt`):
 | `BUILD_ITOM_DESIGNERPLUGINS`  | OFF     | designer/plot plugins            |
 | `BUILD_ITOM_PLUGINS`          | OFF     | hardware/algorithm plugins       |
 | `BUILD_ITOM_PRIVATEPLUGINS`   | OFF     | optional private plugin tree     |
+| `BUILD_ITOM_ARCHIVE`          | OFF     | archived, unsupported plugins    |
 
 By default, only the external dependencies are built. To build itom, enable the parts
 you need. The Qt version is no option: every itom release is built with exactly one Qt
@@ -152,5 +154,3 @@ It is allowed to use compiler pre-processors to exclude features if a specific, 
 3rd party library does not support this feature.
 
 The C++ standard is C++17 (required by Qt6).
-
-

@@ -116,6 +116,8 @@ DerivedData
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
+# scripts of ITOM_SETUP_RELEASE (no build results)
+!/install/release/
 [Rr]eleases/
 build/
 bld/
