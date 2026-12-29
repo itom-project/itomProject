@@ -302,6 +302,10 @@ if(WIN32)
   RMDir /r "$INSTDIR\itom-packages\__pycache__"
   Delete "$INSTDIR\itomSettings\itom.ini"
 ]=])
+    # the CPack template only removes the key of this version: also remove the vendor key above
+    # it, but only if it is empty (no other installed version uses it)
+    set(CPACK_NSIS_DELETE_ICONS_EXTRA
+        "  DeleteRegKey /ifempty SHCTX \"Software\\${CPACK_PACKAGE_VENDOR}\"")
 elseif(APPLE)
     set(CPACK_GENERATOR "DragNDrop")
     set(CPACK_DMG_VOLUME_NAME "itom ${ITOM_PACKAGE_VERSION_FULL}")
