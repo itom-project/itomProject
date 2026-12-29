@@ -103,6 +103,14 @@ if(ENABLE_ITOM_EXTERNAL)
     endif(BUILD_ITOM_EXTERNAL)
 endif(ENABLE_ITOM_EXTERNAL)
 
+# On Windows, qt_standard_project_setup() lets all targets write their dll, pdb and ilk
+# files directly to the top level build directory. itom does not need this, since every
+# target copies its library to the itom folder. Therefore every target keeps these files in
+# its own binary directory. A value given by the user (-D...) is not changed.
+if("${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" STREQUAL "${CMAKE_CURRENT_BINARY_DIR}")
+    unset(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+endif()
+
 option(BUILD_ITOM_CORE "Build the itom core library and executables." ON)
 if(BUILD_ITOM_CORE )
     set(CMAKE_FOLDER "itom")
