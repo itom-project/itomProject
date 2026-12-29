@@ -111,6 +111,8 @@ if("${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" STREQUAL "${CMAKE_CURRENT_BINARY_DIR}")
     unset(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
 endif()
 
+include(cmake/ItomPluginBuildDirs.cmake)
+
 option(BUILD_ITOM_CORE "Build the itom core library and executables." ON)
 if(BUILD_ITOM_CORE )
     set(CMAKE_FOLDER "itom")
@@ -120,26 +122,38 @@ endif(BUILD_ITOM_CORE )
 option(BUILD_ITOM_DESIGNERPLUGINS "Build the itom Designerplugins." ON)
 if(BUILD_ITOM_DESIGNERPLUGINS )
     set(CMAKE_FOLDER "designerPlugins")
+    itom_begin_plugin_build_dir(designerplugins)
     add_subdirectory(designerplugins)
+    itom_end_plugin_build_dir()
 endif(BUILD_ITOM_DESIGNERPLUGINS)
 
 option(BUILD_ITOM_PLUGINS "Build the itom plugins." ON)
 if(BUILD_ITOM_PLUGINS )
     set(CMAKE_FOLDER "plugins")
+    itom_begin_plugin_build_dir(plugins)
     add_subdirectory(plugins)
+    itom_end_plugin_build_dir()
 endif(BUILD_ITOM_PLUGINS)
 
 option(BUILD_ITOM_PRIVATEPLUGINS "Build the itom private plugins." OFF)
 if(BUILD_ITOM_PRIVATEPLUGINS )
     set(CMAKE_FOLDER "ITOM_PrivatePlugins")
     add_subdirectory(ITOM_PrivatePlugins)
+    # own install folder (see ITOM_PrivatePlugins/CMakeLists.txt), not part of the packages
+    if(ITOM_PRIVATEPLUGINS_INSTALL_DIR AND NOT APPLE)
+        list(APPEND ITOM_PLUGIN_BUILD_DIRS "${ITOM_PRIVATEPLUGINS_INSTALL_DIR}")
+    endif()
 endif(BUILD_ITOM_PRIVATEPLUGINS)
 
 option(BUILD_ITOM_ARCHIVE "Build the archived itom plugins, which are no longer supported (select them with PLUGIN_<name>)." OFF)
 if(BUILD_ITOM_ARCHIVE)
     set(CMAKE_FOLDER "archive")
+    itom_begin_plugin_build_dir(archive)
     add_subdirectory(archive)
+    itom_end_plugin_build_dir()
 endif(BUILD_ITOM_ARCHIVE)
+
+itom_write_plugin_build_dirs()
 
 # ---------------------------------------------------------------------------
 # Move the Qt AUTOMOC/AUTOUIC/AUTORCC helper targets (<Target>_autogen and
