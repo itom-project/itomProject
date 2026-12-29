@@ -9,6 +9,7 @@ if(POLICY CMP0207)
 endif()
 
 set(ITOM_APP_DIR "@ITOM_APP_DIR@")
+set(ITOM_PLUGIN_DIRS "@ITOM_PACKAGE_PLUGIN_DIRS@")
 set(ITOM_PLATFORM "@ITOM_PACKAGE_PLATFORM@")
 set(ITOM_DEBUG_POSTFIX "@CMAKE_DEBUG_POSTFIX@")
 set(ITOM_SEARCH_DIRS "@ITOM_PACKAGE_SEARCH_DIRS@")
@@ -74,6 +75,9 @@ function(itom_install_tree src dst)
             continue()
         endif()
         get_filename_component(_sub "${_f}" DIRECTORY)
+        if(_sub STREQUAL "")
+            set(_sub ".") # a list with one empty element would be an empty list
+        endif()
         get_filename_component(_name "${_f}" NAME)
         itom_is_debug_variant("${src}/${_sub}" "${_name}" _is_debug)
         if(_is_debug)
@@ -123,6 +127,16 @@ endfunction()
 
 set(_app_folders styles translation itom-packages designer plugins lib licenses demo)
 
+# Plugins and designer plugins: the build does not copy them to the itom folder, but to own
+# folders. The installed itom contains them in its folders plugins, designer and lib.
+function(itom_install_plugins dst)
+    foreach(_dir IN LISTS ITOM_PLUGIN_DIRS)
+        foreach(_folder designer plugins lib)
+            itom_install_tree("${_dir}/${_folder}" "${dst}/${_folder}")
+        endforeach()
+    endforeach()
+endfunction()
+
 # ---------------------------------------------------------------------------------------
 # Windows
 # ---------------------------------------------------------------------------------------
@@ -133,6 +147,7 @@ if(ITOM_PLATFORM STREQUAL "windows")
     foreach(_folder IN LISTS _app_folders)
         itom_install_tree("${ITOM_APP_DIR}/${_folder}" "${_dest}/${_folder}")
     endforeach()
+    itom_install_plugins("${_dest}")
     file(INSTALL "${ITOM_APP_DIR}/itomSettings/itomDefault.ini" DESTINATION "${_dest}/itomSettings")
 
     # 2. Qt runtime and Qt tools. windeployqt also deploys the Qt Designer plugins of Qt;
@@ -264,6 +279,7 @@ elseif(ITOM_PLATFORM STREQUAL "linux")
     foreach(_folder IN LISTS _app_folders)
         itom_install_tree("${ITOM_APP_DIR}/${_folder}" "${_dest}/${_folder}")
     endforeach()
+    itom_install_plugins("${_dest}")
     file(INSTALL "${ITOM_APP_DIR}/itomSettings/itomDefault.ini" DESTINATION "${_dest}/itomSettings")
 
     # Qt of the externals (not of the distribution): Qt plugins, QtWebEngine and

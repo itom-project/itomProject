@@ -2,8 +2,9 @@
 # CMakeLists.txt of itomProject.
 #
 # The install step does not use install() rules of the single targets. It copies the
-# finished itom application folder ITOM_APP_DIR (<build>/itom, filled by the post build
-# steps of itom, plugins and designer plugins) and adds everything that itom needs at
+# finished itom application folder ITOM_APP_DIR (<build>/itom) together with the folders of
+# the plugins and designer plugins ITOM_PACKAGE_PLUGIN_DIRS (<build>/plugins/install, ..., see
+# cmake/ItomPluginBuildDirs.cmake; macOS: contained in ITOM_APP_DIR) and adds everything that itom needs at
 # runtime (see cmake/itom_install.cmake.in):
 #
 #   Windows: Qt runtime (windeployqt), Qt tools, third party DLLs (resolved with
