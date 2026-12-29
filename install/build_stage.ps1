@@ -57,7 +57,11 @@ foreach ($d in $stage, $sdkStage, $redistStage) {
 Copy-Item $vcRedist "$redistStage\vc_redist.x64.exe"   # version is read by itom_setup.iss
 
 # --- itom core
-Copy-Item "$build\qitom.exe", "$build\*.dll", "$build\*.rcc", "$build\itoDebugger.py", `
+# (without the external DLLs that the build links next to qitom.exe, see external_dlls_*.txt;
+#  the required ones are added below)
+$externalDlls = @(Get-ChildItem "$build\external_dlls_*.txt" | Get-Content)
+Get-ChildItem "$build\*.dll" | Where-Object { $externalDlls -notcontains $_.Name } | Copy-Item -Destination $stage
+Copy-Item "$build\qitom.exe", "$build\*.rcc", "$build\itoDebugger.py", `
     "$build\itoFunctions.py", "$build\COPYING.txt" $stage
 foreach ($d in 'styles', 'translation', 'itom-packages', 'designer', 'plugins', 'lib', 'licenses', 'demo') {
     Copy-Tree "$build\$d" "$stage\$d"
