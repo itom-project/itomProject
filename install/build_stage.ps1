@@ -66,6 +66,15 @@ Copy-Item "$build\qitom.exe", "$build\*.rcc", "$build\itoDebugger.py", `
 foreach ($d in 'styles', 'translation', 'itom-packages', 'designer', 'plugins', 'lib', 'licenses', 'demo') {
     Copy-Tree "$build\$d" "$stage\$d"
 }
+# plugins and designer plugins of the build (own folders, see cmake\ItomPluginBuildDirs.cmake)
+foreach ($part in 'designerplugins', 'plugins', 'archive') {
+    if ((Get-CacheValue "BUILD_ITOM_$($part.ToUpper())") -notin 'ON', 'TRUE', '1') { continue }
+    foreach ($d in 'designer', 'plugins', 'lib') {
+        if (Test-Path "$buildRoot\$part\install\$d") {
+            Copy-Tree "$buildRoot\$part\install\$d" "$stage\$d"
+        }
+    }
+}
 New-Item -ItemType Directory "$stage\itomSettings" | Out-Null
 Copy-Item "$build\itomSettings\itomDefault.ini" "$stage\itomSettings"
 Copy-Tree "$build\SDK" "$sdkStage\SDK"   # optional setup component

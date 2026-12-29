@@ -12,7 +12,9 @@ The installation packages are created with CMake/CPack. The configuration is in
 | macOS    | `.dmg` with `itom.app`  | itom with the Qt frameworks (macdeployqt) and the Python of the externals with the packages of `PythonRequirements` (in `itom.app/Contents/MacOS/python3`) |
 
 The install step does not use `install()` rules of the single targets: it copies the finished
-itom folder of the build (`<build>/itom`, Release files only) and adds the runtime dependencies.
+itom folder of the build (`<build>/itom`, Release files only) together with the plugins and
+designer plugins (`<build>/plugins/install`, `<build>/designerplugins/install`) into one folder and
+adds the runtime dependencies.
 
 ## Create a package
 
