@@ -127,6 +127,12 @@ if(BUILD_ITOM_PRIVATEPLUGINS )
     add_subdirectory(ITOM_PrivatePlugins)
 endif(BUILD_ITOM_PRIVATEPLUGINS)
 
+option(BUILD_ITOM_ARCHIVE "Build the archived itom plugins, which are no longer supported (select them with PLUGIN_<name>)." OFF)
+if(BUILD_ITOM_ARCHIVE)
+    set(CMAKE_FOLDER "archive")
+    add_subdirectory(archive)
+endif(BUILD_ITOM_ARCHIVE)
+
 # ---------------------------------------------------------------------------
 # Move the Qt AUTOMOC/AUTOUIC/AUTORCC helper targets (<Target>_autogen and
 # <Target>_autogen_timestamp_deps) into a dedicated solution folder.
